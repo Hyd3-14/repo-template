@@ -30,6 +30,7 @@
 ## 共通仕様
 
 - Issue titleには種別prefixを付けず、Issue Type（Feature、Bug、Chore、Documentation、Test、Security）で分類する。
+- Issue間の依存の辺はGitHubのネイティブ依存（Relationships、またはghの`--blocked-by`／`--add-blocked-by`）だけが持ち、本文に辺を宣言しない。本文側の置き場はIssue Formsの「依存メモ」欄で、辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書く。辺と理由を分けるのは、本文の宣言が古くなってネイティブ側と食い違う事故を防ぐため。
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`画面の変更`、`検証結果`、`補足・残リスク`の7見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。`画面の変更`には、画面を変えた場合は変更前後の画像と確認した画面幅を書き、画面を触らない場合は「なし」と書く。スクリーンショットが撮れない環境では「未確認」と理由を書き、撮れないこと自体はPRのブロッカーにしない。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
