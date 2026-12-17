@@ -40,7 +40,7 @@ body:
     id: dependency_note
     attributes:
       label: 依存メモ
-      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。
+      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。ここに番号を書いた場合は、作成後にその Issue を Blocked by（ネイティブ依存）へも設定してください。
       placeholder: |
         例: 単価マスターが無いと概算を出せないため止まる依存。下書きの保存だけなら先に進められる。
     validations:
