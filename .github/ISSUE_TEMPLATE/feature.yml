@@ -3,21 +3,14 @@ description: 新しい機能やrepoの改善を提案する
 type: Feature
 body:
   - type: textarea
-    id: problem
+    id: goal
     attributes:
-      label: 背景
-      description: 解決したい課題を書いてください。
+      label: 目的・背景
+      description: 解決したい課題と、なぜ必要かを書いてください。
     validations:
       required: true
   - type: textarea
-    id: proposal
-    attributes:
-      label: 提案
-      description: 最小の有効な解決策を書いてください。
-    validations:
-      required: true
-  - type: textarea
-    id: acceptance
+    id: done
     attributes:
       label: 完了条件
       description: 観測可能な完了条件を書いてください。
@@ -27,10 +20,27 @@ body:
     validations:
       required: true
   - type: textarea
+    id: scope
+    attributes:
+      label: 対象範囲・対象外
+      description: 今回含める内容と、対象外にする隣接事項を書いてください。
+      placeholder: |
+        含める:
+        対象外:
+    validations:
+      required: false
+  - type: textarea
+    id: approach
+    attributes:
+      label: 対応案・制約
+      description: 対応案や制約があれば書いてください。解決策は最小の有効なものに絞ってください。
+    validations:
+      required: false
+  - type: textarea
     id: dependency_note
     attributes:
       label: 依存メモ
-      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。
+      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。ここに番号を書いた場合は、作成後にその Issue を Blocked by（ネイティブ依存）へも設定してください。
       placeholder: |
         例: 単価マスターが無いと概算を出せないため止まる依存。下書きの保存だけなら先に進められる。
     validations:
@@ -38,7 +48,7 @@ body:
   - type: textarea
     id: notes
     attributes:
-      label: 補足
-      description: 対象外、制約、関連Issueなど。
+      label: 補足・リンク
+      description: 仕様、参考記事のURL、関連Issue / PR、公式ドキュメントなどを、用途を添えて書いてください。
     validations:
       required: false
