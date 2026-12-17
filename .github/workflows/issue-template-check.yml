@@ -1,0 +1,103 @@
+name: Issue template check
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - typed
+      - untyped
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-template:
+    name: Check Issue template headings
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Issue body and post feedback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          issue_endpoint="/repos/${REPOSITORY}/issues/${ISSUE_NUMBER}"
+          issue_json="$(gh api --header 'Accept: application/vnd.github+json' "$issue_endpoint")"
+
+          author_login="$(jq -r '.user.login // ""' <<< "$issue_json")"
+          author_type="$(jq -r '.user.type // ""' <<< "$issue_json")"
+          if [[ "$author_type" == "Bot" || "$author_login" == *"[bot]" ]]; then
+            echo "Bot issue skipped."
+            exit 0
+          fi
+
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+
+          body_file="${tmp_dir}/body.md"
+          jq -r '.body // ""' <<< "$issue_json" > "$body_file"
+
+          issue_type="$(jq -r '.type.name // ""' <<< "$issue_json")"
+
+          check_json=""
+          check_status=0
+          if check_json="$(python3 scripts/check-issue-template --type "$issue_type" --body-file "$body_file" --author "$author_login" --json)"; then
+            check_status=0
+          else
+            check_status=$?
+          fi
+
+          marker="<!-- issue-template-check -->"
+          existing_comment_id="$(
+            gh api --paginate --slurp --header 'Accept: application/vnd.github+json' "${issue_endpoint}/comments" \
+              --jq "add | map(select((.body // \"\") | contains(\"${marker}\"))) | .[0].id // \"\""
+          )"
+
+          if [[ "$check_status" -eq 0 ]]; then
+            if [[ -n "$existing_comment_id" ]]; then
+              gh api --method DELETE --header 'Accept: application/vnd.github+json' \
+                "/repos/${REPOSITORY}/issues/comments/${existing_comment_id}" >/dev/null
+              echo "Resolved and removed previous feedback comment ${existing_comment_id}."
+            else
+              echo "Issue template check passed."
+            fi
+            exit 0
+          fi
+
+          comment_body="$(jq -r '.comment // ""' <<< "$check_json")"
+          if [[ -z "$comment_body" ]]; then
+            echo "Issue template check failed without feedback comment." >&2
+            exit 1
+          fi
+
+          payload_file="${tmp_dir}/payload.json"
+          jq -n --arg body "$comment_body" '{body: $body}' > "$payload_file"
+
+          if [[ -n "$existing_comment_id" ]]; then
+            gh api --method PATCH --header 'Accept: application/vnd.github+json' \
+              "/repos/${REPOSITORY}/issues/comments/${existing_comment_id}" \
+              --input "$payload_file" >/dev/null
+            echo "Updated feedback comment ${existing_comment_id}."
+          else
+            gh api --method POST --header 'Accept: application/vnd.github+json' \
+              "${issue_endpoint}/comments" \
+              --input "$payload_file" >/dev/null
+            echo "Posted feedback comment."
+          fi
+          exit 1

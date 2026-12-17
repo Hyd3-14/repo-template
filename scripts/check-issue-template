@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Issue本文が、Issue Typeに対応するIssue Formの見出しと必須項目を満たすか検査する。
+
+cram-core の `scripts/cram-issue.mjs` の check 機能を、この repo の script 規約
+（Python、依存なし）に合わせて汎用化したもの。cram-core 固有の前提
+（Status labelの必須化、Priority、補足欄のURL検査）は持ち込まない。
+Formに対応しないIssue（Type未設定など）は検査対象外として skip する。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_FORMS_DIR = REPO_ROOT / ".github" / "ISSUE_TEMPLATE"
+FEEDBACK_COMMENT_MARKER = "<!-- issue-template-check -->"
+
+FIELD_START_RE = re.compile(r"^\s+- type: (\w+)")
+LABEL_RE = re.compile(r"^\s+label:\s*(.+?)\s*$")
+REQUIRED_RE = re.compile(r"^\s+required:\s*(true|false)\s*$")
+FORM_TYPE_RE = re.compile(r"^type:\s*(.+?)\s*$")
+COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+@dataclass
+class FormField:
+    label: str
+    required: bool = False
+
+
+@dataclass
+class IssueForm:
+    name: str
+    type_name: str
+    fields: list[FormField]
+
+
+def parse_form(path: Path) -> IssueForm | None:
+    """Issue Form（YAML）を、項目ラベルと必須フラグだけに絞って読み取る。"""
+    type_name = ""
+    fields: list[FormField] = []
+    current: FormField | None = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.startswith((" ", "-")):
+            type_match = FORM_TYPE_RE.match(line)
+            if type_match:
+                type_name = type_match.group(1).strip("'\"")
+            continue
+        field_match = FIELD_START_RE.match(line)
+        if field_match:
+            current = None
+            if field_match.group(1) != "markdown":
+                current = FormField(label="")
+                fields.append(current)
+            continue
+        if current is None:
+            continue
+        label_match = LABEL_RE.match(line)
+        if label_match and not current.label:
+            current.label = label_match.group(1).strip("'\"")
+            continue
+        required_match = REQUIRED_RE.match(line)
+        if required_match:
+            current.required = required_match.group(1) == "true"
+    fields = [field for field in fields if field.label]
+    if not type_name or not fields:
+        return None
+    return IssueForm(name=path.name, type_name=type_name, fields=fields)
+
+
+def load_forms(forms_dir: Path) -> dict[str, IssueForm]:
+    forms: dict[str, IssueForm] = {}
+    for path in sorted(forms_dir.glob("*.yml")):
+        form = parse_form(path)
+        if form:
+            forms[form.type_name.lower()] = form
+    return forms
+
+
+def extract_sections(body: str) -> dict[str, str]:
+    """`### 見出し` ごとに本文を分割する。コードフェンス内は見出しとして扱わない。"""
+    sections: dict[str, str] = {}
+    current: str | None = None
+    buffer: list[str] = []
+    in_fence = False
+
+    def flush() -> None:
+        if current is not None:
+            sections[current] = "\n".join(buffer).strip()
+
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+        if not in_fence and stripped.startswith("### "):
+            flush()
+            current = stripped[4:].strip()
+            buffer = []
+            continue
+        if not in_fence and stripped.startswith("## "):
+            flush()
+            current = None
+            buffer = []
+            continue
+        if current is not None:
+            buffer.append(line)
+    flush()
+    return sections
+
+
+def check_issue_template(
+    *,
+    body: str,
+    type_name: str,
+    forms: dict[str, IssueForm],
+    author: str = "",
+) -> dict:
+    if author.endswith("[bot]"):
+        return {"ok": True, "skipped": True, "problems": [], "form": None}
+    form = forms.get(type_name.strip().lower()) if type_name else None
+    if form is None:
+        return {"ok": True, "skipped": True, "problems": [], "form": None}
+
+    sections = extract_sections(body)
+    problems: list[str] = []
+    for field in form.fields:
+        heading = f"### {field.label}"
+        if field.label not in sections:
+            problems.append(f"必須の見出しがありません: {heading}")
+            continue
+        content = COMMENT_RE.sub("", sections[field.label]).strip()
+        if field.required and not content:
+            problems.append(f"必須項目が空です: {heading}")
+    return {"ok": not problems, "skipped": False, "problems": problems, "form": form.name}
+
+
+def build_comment(result: dict, type_name: str) -> str:
+    lines = [
+        FEEDBACK_COMMENT_MARKER,
+        f"### Issueテンプレ確認（`{type_name}`）",
+        "",
+        "Issue本文に、テンプレの見出しや必須項目の不足があります。",
+        "",
+    ]
+    lines.extend(f"- {problem}" for problem in result["problems"])
+    lines.extend(
+        [
+            "",
+            "対応するIssue Formの見出しをそのまま残し、必須項目へ記入してください。"
+            "このコメントは次回の検査で解消されると自動で削除されます。",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--body-file", type=Path, help="Issue本文のfile（既定は環境変数 ISSUE_BODY）")
+    parser.add_argument("--type", dest="type_name", default=None, help="Issue Type名（既定は環境変数 ISSUE_TYPE）")
+    parser.add_argument("--author", default=None, help="Issue authorのlogin（既定は環境変数 ISSUE_AUTHOR）")
+    parser.add_argument("--forms-dir", type=Path, default=DEFAULT_FORMS_DIR)
+    parser.add_argument("--json", action="store_true", help="結果とフィードバックコメントをJSONで出す")
+    args = parser.parse_args()
+
+    body = (
+        args.body_file.read_text(encoding="utf-8")
+        if args.body_file
+        else os.environ.get("ISSUE_BODY", "")
+    )
+    type_name = args.type_name if args.type_name is not None else os.environ.get("ISSUE_TYPE", "")
+    author = args.author if args.author is not None else os.environ.get("ISSUE_AUTHOR", "")
+
+    forms = load_forms(args.forms_dir)
+    result = check_issue_template(body=body, type_name=type_name, forms=forms, author=author)
+
+    if args.json:
+        payload = {
+            "ok": result["ok"],
+            "skipped": result["skipped"],
+            "problems": result["problems"],
+            "form": result["form"],
+            "comment": "" if result["ok"] else build_comment(result, type_name),
+        }
+        print(json.dumps(payload, ensure_ascii=False))
+    elif result["skipped"]:
+        print("Issue template check skipped (bot author or no matching form).")
+    elif not result["ok"]:
+        print("Issue本文にテンプレの見出しや必須項目の不足があります:", file=sys.stderr)
+        for problem in result["problems"]:
+            print(f"- {problem}", file=sys.stderr)
+    else:
+        print("Issue template check passed.")
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
