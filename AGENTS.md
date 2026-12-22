@@ -10,3 +10,5 @@
 - repo固有のbuild、test、release手順は生成先repoのdocsへ追加する。
 - PR作成時は、変更内容と関連Issueを確認して`review:*` labelを1つ付ける。迷う場合は上位の分類にし、変更ファイルの種類だけで`review: routine`へ下げない。基準は[`docs/operations/repo-baseline.md`の「レビュー要求label」](docs/operations/repo-baseline.md#レビュー要求label)を参照する。
 - 開発toolとtaskはmiseで管理する。変更時は`mise run validate`を実行する。
+- 領域別のSSoTマップを[`docs/README.md`](docs/README.md)に置く。着手前に該当するSSoTと突き合わせ、設計・仕様を変更するときはコードより先にSSoTを更新する。
+- Issueは3層で遅延分解し、先送りのタスクを早すぎる段階から細分化しない。
