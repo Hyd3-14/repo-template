@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""PR本文が `.github/pull_request_template.md` の見出しとPR titleの形式を満たすか検査する。
+
+cram-core の `scripts/check-pr-template.mjs` を、この repo の script 規約
+（Python、依存なし）に合わせて移植したもの。cram-core 固有の検査
+（diff ファイル木の形式、変更点の図の有無、Production 昇格PRの skip）は持ち込まない。
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_TEMPLATE = REPO_ROOT / ".github" / "pull_request_template.md"
+
+CONVENTIONAL_TITLE_RE = re.compile(
+    r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
+    r"(\([^)]+\))?!?: (.+)$"
+)
+JAPANESE_RE = re.compile(r"[぀-ヿ一-鿿]")
+
+
+def extract_h2_headings(text: str) -> list[str]:
+    """コードフェンスの外にある `## ` 見出しを順序どおりに返す。"""
+    headings: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if stripped.startswith("## "):
+            headings.append(stripped)
+    return headings
+
+
+def validate_title(title: str) -> list[str]:
+    normalized = title.strip()
+    if not normalized:
+        return []
+    match = CONVENTIONAL_TITLE_RE.match(normalized)
+    if not match:
+        return [
+            f"PR titleがConventional Commits形式ではありません（現在: \"{normalized}\"）。"
+            "例: `feat(ci): PRテンプレ検査を追加する`"
+        ]
+    description = match.group(3)
+    if not JAPANESE_RE.search(description):
+        return [
+            f"PR titleの要約（\": \" 以降）に日本語が含まれていません（現在: \"{normalized}\"）。"
+            "例: `feat(ci): PRテンプレ検査を追加する`"
+        ]
+    return []
+
+
+def check_pr_template(
+    *,
+    body: str,
+    title: str,
+    template_text: str,
+    author: str = "",
+) -> dict:
+    if author.endswith("[bot]"):
+        return {"ok": True, "skipped": True, "missing_headings": [], "title_problems": []}
+
+    required = extract_h2_headings(template_text)
+    body_headings = set(extract_h2_headings(body))
+    missing = [heading for heading in required if heading not in body_headings]
+    title_problems = validate_title(title)
+    return {
+        "ok": not missing and not title_problems,
+        "skipped": False,
+        "missing_headings": missing,
+        "title_problems": title_problems,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--body-file", type=Path, help="PR本文のfile（既定は環境変数 PR_BODY）")
+    parser.add_argument("--title", default=None, help="PR title（既定は環境変数 PR_TITLE）")
+    parser.add_argument("--author", default=None, help="PR authorのlogin（既定は環境変数 PR_AUTHOR）")
+    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
+    args = parser.parse_args()
+
+    body = (
+        args.body_file.read_text(encoding="utf-8")
+        if args.body_file
+        else os.environ.get("PR_BODY", "")
+    )
+    title = args.title if args.title is not None else os.environ.get("PR_TITLE", "")
+    author = args.author if args.author is not None else os.environ.get("PR_AUTHOR", "")
+    template_text = args.template.read_text(encoding="utf-8")
+
+    result = check_pr_template(body=body, title=title, template_text=template_text, author=author)
+
+    if result["skipped"]:
+        print("PR template check skipped (bot author).")
+        return 0
+    if result["title_problems"]:
+        print("PR titleに不備があります:", file=sys.stderr)
+        for problem in result["title_problems"]:
+            print(f"- {problem}", file=sys.stderr)
+    if result["missing_headings"]:
+        print("PR本文に .github/pull_request_template.md の必須見出しが不足しています:", file=sys.stderr)
+        for heading in result["missing_headings"]:
+            print(f"- {heading}", file=sys.stderr)
+    if not result["ok"]:
+        return 1
+    print("PR template check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

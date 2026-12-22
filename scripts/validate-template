@@ -58,6 +58,8 @@ required = [
     Path("mise.toml"),
     Path("mise.lock"),
     Path("scripts/check-baseline"),
+    Path("scripts/check-pr-template"),
+    Path("scripts/check-issue-template"),
     Path("scripts/baseline-static-checks"),
     Path(".editorconfig"),
     Path(".gitattributes"),
@@ -71,6 +73,8 @@ required = [
     Path(".github/workflows/automerge-dependabot.yml"),
     Path(".github/workflows/github-actions-static-checks.yml"),
     Path(".github/workflows/sync-labels.yml"),
+    Path(".github/workflows/pr-template-check.yml"),
+    Path(".github/workflows/issue-template-check.yml"),
     Path(".github/PULL_REQUEST_TEMPLATE/default.md"),
     Path(".github/pull_request_template.md"),
 ]

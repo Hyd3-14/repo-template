@@ -52,6 +52,8 @@
 - secretをworkflow/job-level `env`へ広げず、必要なstepの`with`またはstep-level `env`へ限定する。
 - GitHub contextの値をshellへ渡す場合はstep-level `env`を介し、shell内では環境変数をquoteする。静的なAction inputは`with`に置く。
 
+テンプレ遵守の検査として、`.github/workflows/pr-template-check.yml`（PR本文の見出しとPR titleの形式を`scripts/check-pr-template`で検査）と`.github/workflows/issue-template-check.yml`（Issue Typeに対応するIssue Formの見出しと必須項目を`scripts/check-issue-template`で検査し、不足があればフィードバックコメントを付け、解消時に削除する）を置きます。どちらもbotの投稿は対象外とし、Issue側はFormに対応しないIssue（Type未設定など）を対象外とします。
+
 Dependabotのmetadata取得・label付与とrequired check後のauto-mergeには、repository tokenでのAPI操作が必要なため`pull_request_target`と`workflow_run`を使います。metadata取得は`pull_request_target`側で行い、minor/patchだけ`Dependabot auto-merge eligibility` checkを成功させます。`workflow_run`側は`branches` filterを使わず、解決したPRのbase branch、repository、author、draft状態、同checkの最新結果、required checksをAPIで再確認します。これらのworkflowはPR codeをcheckoutせず、`pull_request_target`の対象branchを`main`へ限定し、zizmorの`dangerous-triggers`に対する局所ignoreへ理由を記録しています。新しい特権処理をこの経路へ追加する場合は、別途セキュリティレビューが必要です。
 
 ## Labels
@@ -149,10 +151,14 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 - `.github/workflows/dependabot-triage.yml`
 - `.github/workflows/automerge-dependabot.yml`
 - `.github/workflows/github-actions-static-checks.yml`
+- `.github/workflows/pr-template-check.yml`
+- `.github/workflows/issue-template-check.yml`
 - `scripts/ci-changes`
 - `scripts/docs-toc`
 - `scripts/docs-toc-targets.json`
 - `scripts/check-baseline`
+- `scripts/check-pr-template`
+- `scripts/check-issue-template`
 - `scripts/baseline-static-checks`
 
 ## 検証
