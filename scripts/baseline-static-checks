@@ -47,6 +47,8 @@ required_files=(
   ".github/workflows/automerge-dependabot.yml"
   ".github/workflows/github-actions-static-checks.yml"
   ".github/workflows/sync-labels.yml"
+  ".github/workflows/pr-writing-check.yml"
+  ".github/workflows/issue-writing-check.yml"
   "docs/operations/manual-tasks.md"
   "docs/operations/repo-baseline.md"
   "scripts/apply-repo-settings"
@@ -59,6 +61,11 @@ required_files=(
   "scripts/docs-toc-targets.json"
   "scripts/sync-labels"
   "scripts/validate-template"
+  "scripts/check-pr-body"
+  "scripts/check-pr-title"
+  "scripts/check-issue-body"
+  "scripts/repo-pr"
+  "scripts/repo-issue"
 )
 for file in "${required_files[@]}"; do
   [[ -f "$file" ]] || error "Required baseline file is missing" "$file"

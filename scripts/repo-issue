@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Issue本文をIssue Formに沿って組み立て、lintを通してからIssueを作成する。
+
+- .github/ISSUE_TEMPLATE/*.yml からlabel順と必須区分を読み本文を組み立てる
+- check-issue-body で事前検証し、失敗したら作成しない
+- --dry-run では本文だけを表示する
+
+例:
+  scripts/repo-issue --title "書式検査を追加する" --type Feature \
+      --section "背景=..." --section "提案=..." --section "完了条件=..."
+  scripts/repo-issue --spec issue.json --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def load_sibling(name: str):
+    path = Path(__file__).resolve().parent / name
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+    return module
+
+
+def load_form_for_type(template_dir: Path, issue_type: str) -> dict:
+    checker = load_sibling("check-issue-body")
+    forms = checker.load_forms(template_dir)
+    wanted = issue_type.strip().lower()
+    for form in forms:
+        if form["type"].lower() == wanted:
+            return form
+    available = ", ".join(form["type"] for form in forms if form["type"])
+    raise ValueError(f"未知のIssue種別です: {issue_type}（利用可能: {available}）")
+
+
+def render_issue_body(form: dict, sections: dict[str, str]) -> str:
+    parts = []
+    for field in form["fields"]:
+        label = field["label"]
+        if label in sections and str(sections[label]).strip():
+            parts.append(f"### {label}\n\n{str(sections[label]).strip()}")
+    return "\n\n".join(parts) + ("\n" if parts else "")
+
+
+def parse_sections(items: list[str] | None, spec_sections: dict | None) -> dict[str, str]:
+    sections = dict(spec_sections or {})
+    for item in items or []:
+        if "=" not in item:
+            raise ValueError(f"--section は 'label=本文' の形式で指定してください: {item}")
+        label, text = item.split("=", 1)
+        sections[label.strip()] = text
+    return sections
+
+
+def load_spec(path: str | None) -> dict:
+    if not path:
+        return {}
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Issue本文を組み立ててlintを通しIssueを作成する")
+    parser.add_argument("--spec", help="Issue仕様のJSONファイル（title / type / sections / labels / assignees）")
+    parser.add_argument("--title")
+    parser.add_argument("--type", default=None, help="Issue種別（Feature / Bug / Chore / Documentation / Test / Security、既定はFeature）")
+    parser.add_argument("--section", action="append", help="'label=本文'（複数回可）")
+    parser.add_argument("--label", action="append")
+    parser.add_argument("--assignee", default="Hyd3-14")
+    parser.add_argument("--template-dir", default=str(repo_root() / ".github" / "ISSUE_TEMPLATE"))
+    parser.add_argument("--dry-run", action="store_true", help="本文を表示するだけでIssueを作成しない")
+    args = parser.parse_args(argv)
+
+    spec = load_spec(args.spec)
+    title = args.title or str(spec.get("title") or "").strip()
+    issue_type = args.type or str(spec.get("type") or "Feature")
+    labels = args.label or spec.get("labels") or []
+    assignee = args.assignee
+    if args.spec and "assignee" in spec and args.assignee == "Hyd3-14":
+        assignee = spec["assignee"]
+    if args.spec and "assignees" in spec and args.assignee == "Hyd3-14":
+        assignee = spec["assignees"]
+
+    if not title:
+        print("titleを指定してください", file=sys.stderr)
+        return 1
+    try:
+        sections = parse_sections(args.section, spec.get("sections"))
+        form = load_form_for_type(Path(args.template_dir), issue_type)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    body = render_issue_body(form, sections)
+    checker = load_sibling("check-issue-body")
+    forms = checker.load_forms(Path(args.template_dir))
+    result = checker.check(body, forms, issue_type=issue_type)
+    if not result["ok"]:
+        print("事前lintに失敗しました。Issueは作成しません:", file=sys.stderr)
+        for problem in result["problems"]:
+            print(f"- {problem}", file=sys.stderr)
+        return 1
+
+    if args.dry_run:
+        print(body, end="")
+        return 0
+
+    cwd = repo_root()
+    handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8")
+    tmp = Path(handle.name)
+    try:
+        handle.write(body)
+        handle.close()
+        command = ["gh", "issue", "create", "--title", title, "--body-file", str(tmp)]
+        values = assignee if isinstance(assignee, list) else str(assignee or "").split(",")
+        for value in values:
+            if str(value).strip():
+                command.extend(["--assignee", str(value).strip()])
+        for label in labels:
+            command.extend(["--label", label])
+        completed = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        print(completed.stdout.strip())
+        return completed.returncode
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
