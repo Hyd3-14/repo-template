@@ -1,0 +1,673 @@
+#!/usr/bin/env python3
+"""PR本文をテンプレートに沿って組み立て、lintを通してからPRを作成する。
+
+- `git diff --numstat` / `--name-status` から ```diff ファイルツリーを自動生成する
+- check-pr-body / check-pr-title で事前検証し、失敗したら作成しない
+- --dry-run では本文だけを表示する
+- `tree` サブコマンドはツリーだけを表示し、手書きPR本文へ貼れる
+
+例:
+  scripts/repo-pr tree --base origin/main
+  scripts/repo-pr --spec pr.json --dry-run
+  scripts/repo-pr --title "feat(ci): 書式検査を追加する" --closes 103 \
+      --eli5-target 開発者 --eli5-text "..." --summary "..." \
+      --change "..." --verification-auto "mise run validate" \
+      --impact "..." --label "review: human"
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SECTION_KEYS = [
+    ("eli5", "## ELI5"),
+    ("issues", "## 関連Issue"),
+    ("summary", "## 概要"),
+    ("changes", "## 変更点"),
+    ("screen", "## 画面の変更"),
+    ("verification", "## 検証結果"),
+    ("supplement", "## 補足"),
+]
+ELI5_TARGETS = ("利用者", "開発者", "運用者")
+PROTECTED_BRANCHES = {"main", "master", "production"}
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def normalize_diff_path(raw: str) -> str:
+    text = raw.strip()
+    brace_start = text.find("{")
+    brace_end = text.find("}")
+    if brace_start != -1 and brace_end > brace_start:
+        inner = text[brace_start + 1:brace_end]
+        if "=>" in inner:
+            before, after = inner.split("=>", 1)
+            return (text[:brace_start] + after.strip() + text[brace_end + 1:]).strip()
+    if " => " in text:
+        return text.rsplit(" => ", 1)[1].strip()
+    return text
+
+
+def parse_git_diff_numstat(text: str) -> list[dict]:
+    entries = []
+    for line in (text or "").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        additions_raw, deletions_raw = parts[0].strip(), parts[1].strip()
+        path = normalize_diff_path("\t".join(parts[2:]))
+        if not path:
+            continue
+        entries.append({
+            "path": path,
+            "additions": None if additions_raw == "-" else int(additions_raw),
+            "deletions": None if deletions_raw == "-" else int(deletions_raw),
+        })
+    return entries
+
+
+def parse_git_diff_name_status(text: str) -> list[dict]:
+    entries = []
+    for line in (text or "").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        status = (parts[0].strip()[:1] or "").upper()
+        if status in ("R", "C") and len(parts) >= 3:
+            entries.append({"path": parts[2].strip(), "status": status, "old_path": parts[1].strip()})
+        elif len(parts) >= 2:
+            entries.append({"path": parts[1].strip(), "status": status})
+    return [entry for entry in entries if entry["path"]]
+
+
+def merge_diff_entries(numstat_entries: list[dict], name_status_entries: list[dict]) -> list[dict]:
+    by_path: dict[str, dict] = {}
+    for entry in numstat_entries:
+        by_path[entry["path"]] = dict(entry)
+    for entry in name_status_entries:
+        existing = by_path.get(entry["path"])
+        if existing:
+            existing["status"] = entry.get("status", "")
+            if entry.get("old_path"):
+                existing["old_path"] = entry["old_path"]
+        else:
+            by_path[entry["path"]] = {
+                "path": entry["path"],
+                "additions": None,
+                "deletions": None,
+                "status": entry.get("status", ""),
+                **({"old_path": entry["old_path"]} if entry.get("old_path") else {}),
+            }
+    return list(by_path.values())
+
+
+def normalize_status(status: object) -> str:
+    value = str(status or "").strip().lower()
+    if value in ("a", "added", "copied", "c"):
+        return "A"
+    if value in ("d", "deleted", "removed"):
+        return "D"
+    if value in ("r", "renamed"):
+        return "R"
+    return "M"
+
+
+def sign_from_counts(additions: object, deletions: object) -> str:
+    adds = additions if isinstance(additions, int) else 0
+    dels = deletions if isinstance(deletions, int) else 0
+    if adds > 0 and dels == 0:
+        return "+"
+    if adds == 0 and dels > 0:
+        return "-"
+    return " "
+
+
+def expected_sign(entry: dict) -> str:
+    status = normalize_status(entry.get("status"))
+    if status == "A":
+        return "+"
+    if status == "D":
+        return "-"
+    return sign_from_counts(entry.get("additions"), entry.get("deletions"))
+
+
+def format_counts(entry: dict) -> str:
+    adds = entry.get("additions") if isinstance(entry.get("additions"), int) else 0
+    dels = entry.get("deletions") if isinstance(entry.get("deletions"), int) else 0
+    if adds > 0 and dels > 0:
+        return f"+{adds} -{dels}"
+    if adds > 0:
+        return f"+{adds}"
+    if dels > 0:
+        return f"-{dels}"
+    return "+0 -0"
+
+
+def default_summary(status: str) -> str:
+    return {
+        "A": "新規。概要を書く",
+        "D": "削除。概要を書く",
+        "R": "リネーム。概要を書く",
+        "C": "コピー。概要を書く",
+    }.get(status, "変更。概要を書く")
+
+
+def tree_summary(entry: dict) -> str:
+    status = normalize_status(entry.get("status"))
+    summary = str(entry.get("summary") or "").strip() or default_summary(status)
+    if status == "A" and "新規" not in summary:
+        summary = f"新規。{summary}"
+    if status == "D" and "削除" not in summary:
+        summary = f"削除。{summary}"
+    return summary
+
+
+def render_diff_file_tree(entries: list[dict], base_dirs: set[str] | None = None) -> str:
+    """entriesから ```diff 用のファイルツリー文字列（フェンス無し）を生成する。"""
+    if not entries:
+        return ""
+    base_dir_set = None
+    if base_dirs is not None:
+        base_dir_set = {d if d.endswith("/") else f"{d}/" for d in base_dirs}
+    sorted_entries = sorted(entries, key=lambda e: e["path"])
+    root: dict[str, dict] = {}
+    for entry in sorted_entries:
+        segments = [s for s in entry["path"].split("/") if s]
+        children = root
+        node = None
+        for idx, segment in enumerate(segments):
+            is_last = idx == len(segments) - 1
+            if segment not in children:
+                children[segment] = {
+                    "name": segment,
+                    "is_dir": not is_last,
+                    "dir_path": entry["path"] if is_last else "/".join(segments[:idx + 1]) + "/",
+                    "children": None if is_last else {},
+                    "entry": entry if is_last else None,
+                }
+            node = children[segment]
+            if not is_last:
+                children = node["children"]
+
+    def collect(node: dict) -> list[dict]:
+        if not node["is_dir"]:
+            return [node["entry"]] if node["entry"] else []
+        result: list[dict] = []
+        for child in node["children"].values():
+            result.extend(collect(child))
+        return result
+
+    def dir_sign(node: dict) -> str:
+        descendants = collect(node)
+        if base_dir_set is not None:
+            if node["dir_path"] in base_dir_set:
+                return " "
+            if descendants and all(normalize_status(e.get("status")) == "D" for e in descendants):
+                return "-"
+            return "+"
+        if descendants and all(normalize_status(e.get("status")) == "D" for e in descendants):
+            return "-"
+        if descendants and all(normalize_status(e.get("status")) == "A" for e in descendants):
+            return "+"
+        return " "
+
+    def collapsed(node: dict) -> tuple[str, dict]:
+        parts = [node["name"]]
+        current = node
+        while current["children"] and len(current["children"]) == 1:
+            only = next(iter(current["children"].values()))
+            if not only["is_dir"]:
+                break
+            parts.append(only["name"])
+            current = only
+        return "/".join(parts) + "/", current
+
+    lines: list[dict] = []
+
+    def walk(children: dict, prefix: str, is_root: bool) -> None:
+        nodes = list(children.values())
+        for idx, node in enumerate(nodes):
+            last = idx == len(nodes) - 1
+            branch = "└── " if last else "├── "
+            if node["is_dir"]:
+                if is_root:
+                    display, collapsed_node = f"{node['name']}/", node
+                    lines.append({"text": f"{dir_sign(collapsed_node)}{prefix}{display}", "is_file": False})
+                    walk(collapsed_node["children"], "", False)
+                else:
+                    display, collapsed_node = collapsed(node)
+                    lines.append({"text": f"{dir_sign(collapsed_node)}{prefix}{branch}{display}", "is_file": False})
+                    walk(collapsed_node["children"], f"{prefix}{'    ' if last else '│   '}", False)
+            else:
+                sign = expected_sign(node["entry"] or {})
+                text = f"{sign}{node['name']}" if is_root else f"{sign}{prefix}{branch}{node['name']}"
+                lines.append({"text": text, "is_file": True, "entry": node["entry"]})
+
+    walk(root, "", True)
+    file_texts = [line["text"] for line in lines if line["is_file"]]
+    max_len = max((len(text) for text in file_texts), default=0)
+    rendered = []
+    for line in lines:
+        if not line["is_file"]:
+            rendered.append(line["text"])
+            continue
+        entry = line["entry"] or {}
+        pad = " " * (max_len - len(line["text"]) + 2)
+        rendered.append(f"{line['text']}{pad}# {format_counts(entry)} {tree_summary(entry)}")
+    return "\n".join(rendered)
+
+
+def render_diff_block(tree_text: str) -> str:
+    if not tree_text:
+        return ""
+    return f"```diff\n{tree_text}\n```"
+
+
+def apply_change_summaries(entries: list[dict], summaries: dict | None) -> list[dict]:
+    if not summaries:
+        return entries
+    result = []
+    for entry in entries:
+        merged = dict(entry)
+        if entry["path"] in summaries:
+            merged["summary"] = summaries[entry["path"]]
+        result.append(merged)
+    return result
+
+
+def escape_cell(value: object) -> str:
+    return str(value).replace("\n", " ").strip().replace("|", "\\|")
+
+
+def render_criteria_table(criteria: list[dict]) -> str:
+    rows = ["| 完了条件 | 結果 | 根拠・証跡 |", "| --- | --- | --- |"]
+    for item in criteria:
+        rows.append(f"| {escape_cell(item.get('criterion', ''))} | {escape_cell(item.get('result', ''))} | {escape_cell(item.get('evidence', ''))} |")
+    return "\n".join(rows)
+
+
+def render_verification_list(label: str, items: list | None) -> list[str]:
+    if not items:
+        return [f"- {label}: なし"]
+    lines = []
+    for idx, item in enumerate(items):
+        lines.append(f"- {label}: {item}" if idx == 0 else f"  - {item}")
+    return lines
+
+
+def parse_template_headings(template_text: str) -> list[str]:
+    return [line.rstrip() for line in template_text.splitlines() if line.startswith("## ")]
+
+
+def render_body(spec: dict, template_text: str) -> str:
+    headings = parse_template_headings(template_text)
+    by_key: dict[str, str] = {}
+    for heading in headings:
+        matched = next((key for key, prefix in SECTION_KEYS if heading.startswith(prefix)), None)
+        if matched is None:
+            raise ValueError(f"テンプレートに見出しに対応する節がありません: {heading}")
+        by_key[matched] = heading
+    for key, _prefix in SECTION_KEYS:
+        if key not in by_key:
+            raise ValueError(f"テンプレートに必要な見出しがありません: {key}")
+
+    eli5 = spec.get("eli5") or {}
+    verification = spec.get("verification") or {}
+    supplement = spec.get("supplement") or {}
+    changes = list(spec.get("changes") or [])
+    if not changes and spec.get("entries"):
+        changes = [f"`{entry['path']}` を変更する" for entry in spec["entries"]]
+    change_lines: list[str] = []
+    tree_text = spec.get("diagram") or ""
+    if spec.get("entries"):
+        entries = apply_change_summaries(spec["entries"], spec.get("change_summaries"))
+        tree_text = render_diff_file_tree(entries)
+    if tree_text:
+        change_lines.append(render_diff_block(tree_text.strip()))
+        if changes:
+            change_lines.append("")
+    change_lines.extend(f"- {item}" for item in changes)
+
+    sections = {
+        "eli5": "\n".join([
+            f"対象: {' / '.join(eli5.get('targets') or [])}",
+            "",
+            str(eli5.get("text") or "").strip(),
+        ]),
+        "issues": "\n".join(
+            [f"closes #{n}" for n in (spec.get("closes") or [])] +
+            [f"Refs #{n}" for n in (spec.get("refs") or [])]
+        ) or "なし",
+        "summary": str(spec.get("summary") or "").strip(),
+        "changes": "\n".join(change_lines),
+        "screen": str(spec.get("screen") or "なし").strip(),
+        "verification": "\n".join(
+            render_verification_list("自動", verification.get("auto")) +
+            render_verification_list("手動", verification.get("manual")) +
+            render_verification_list("未確認", verification.get("unconfirmed")) +
+            (["", render_criteria_table(verification["criteria"])] if verification.get("criteria") else []) +
+            (["", str(verification["notes"]).strip()] if verification.get("notes") else [])
+        ),
+        "supplement": "\n".join(
+            [f"取り消せるか: {str(supplement.get('revertable') or '').strip()}", "",
+             f"影響範囲: {str(supplement.get('impact') or '').strip()}"] +
+            (["", str(supplement["notes"]).strip()] if supplement.get("notes") else [])
+        ),
+    }
+    key_by_heading = {heading: key for key, heading in by_key.items()}
+    return "\n\n".join(f"{heading}\n\n{sections[key_by_heading[heading]]}" for heading in headings) + "\n"
+
+
+def git(args: list[str], cwd: Path) -> str:
+    completed = subprocess.run(["git", *args], cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if completed.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} が失敗しました: {completed.stderr.strip()}")
+    return completed.stdout
+
+
+def collect_entries(base: str, head: str, cwd: Path) -> list[dict]:
+    """差分を取得する。
+
+    headがHEAD（既定）のときは `git diff <base>` で基準から作業ツリー全体を見るため、
+    commit済み・未commit・未追跡をすべて拾う。headにrefを指定した場合は
+    `base...head` のbranch差分だけを見る。
+    """
+    if head and head != "HEAD":
+        numstat = git(["diff", "--numstat", f"{base}...{head}"], cwd)
+        name_status = git(["diff", "--name-status", f"{base}...{head}"], cwd)
+        return merge_diff_entries(parse_git_diff_numstat(numstat), parse_git_diff_name_status(name_status))
+    try:
+        numstat = git(["diff", "--numstat", base], cwd)
+        name_status = git(["diff", "--name-status", base], cwd)
+    except RuntimeError:
+        numstat = git(["diff", "--numstat", f"{base}...HEAD"], cwd)
+        name_status = git(["diff", "--name-status", f"{base}...HEAD"], cwd)
+    entries = merge_diff_entries(parse_git_diff_numstat(numstat), parse_git_diff_name_status(name_status))
+    untracked = git(["ls-files", "--others", "--exclude-standard"], cwd)
+    by_path = {entry["path"]: entry for entry in entries}
+    for path in [line.strip() for line in untracked.splitlines() if line.strip()]:
+        if path in by_path:
+            continue
+        file_path = cwd / path
+        try:
+            text = file_path.read_text(encoding="utf-8")
+            additions = text.count("\n") + (0 if not text or text.endswith("\n") else 1)
+        except (OSError, UnicodeDecodeError):
+            additions = None
+        by_path[path] = {"path": path, "additions": additions, "deletions": 0, "status": "A"}
+    return list(by_path.values())
+
+
+def collect_base_dirs(base: str, cwd: Path) -> set[str]:
+    dirs: set[str] = set()
+    for ref in (f"origin/{base}", base):
+        try:
+            out = git(["ls-tree", "-r", "-d", "--name-only", ref], cwd)
+        except RuntimeError:
+            continue
+        for line in out.splitlines():
+            if line.strip():
+                dirs.add(line.strip().rstrip("/") + "/")
+        if dirs:
+            break
+    return dirs
+
+
+def load_spec(path: str | None) -> dict:
+    if not path:
+        return {}
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def merge_cli_spec(spec: dict, args: argparse.Namespace) -> dict:
+    merged = dict(spec)
+    if getattr(args, "title", None):
+        merged["title"] = args.title
+    if getattr(args, "closes", None):
+        merged["closes"] = flatten_numbers(args.closes)
+    if getattr(args, "refs", None):
+        merged["refs"] = flatten_numbers(args.refs)
+    eli5 = dict(merged.get("eli5") or {})
+    if getattr(args, "eli5_target", None):
+        eli5["targets"] = [t for group in args.eli5_target for t in group.split(",") if t.strip()]
+    if getattr(args, "eli5_text", None):
+        eli5["text"] = args.eli5_text
+    if eli5:
+        merged["eli5"] = eli5
+    if getattr(args, "summary", None):
+        merged["summary"] = args.summary
+    if getattr(args, "change", None):
+        merged["changes"] = args.change
+    if getattr(args, "change_summary", None):
+        summaries = dict(merged.get("change_summaries") or {})
+        for item in args.change_summary:
+            if "=" in item:
+                key, value = item.split("=", 1)
+                summaries[key] = value
+        merged["change_summaries"] = summaries
+    verification = dict(merged.get("verification") or {})
+    if getattr(args, "verification_auto", None):
+        verification["auto"] = args.verification_auto
+    if getattr(args, "verification_manual", None):
+        verification["manual"] = args.verification_manual
+    if getattr(args, "verification_unconfirmed", None):
+        verification["unconfirmed"] = args.verification_unconfirmed
+    if getattr(args, "criteria", None):
+        criteria = []
+        for item in args.criteria:
+            parts = item.split("|")
+            if len(parts) != 3:
+                raise ValueError("--criteria は '完了条件|結果|根拠・証跡' の形式で指定してください")
+            criteria.append({"criterion": parts[0].strip(), "result": parts[1].strip(), "evidence": parts[2].strip()})
+        verification["criteria"] = criteria
+    if verification:
+        merged["verification"] = verification
+    if getattr(args, "screen", None):
+        merged["screen"] = args.screen
+    supplement = dict(merged.get("supplement") or {})
+    if getattr(args, "revertable", None):
+        supplement["revertable"] = args.revertable
+    if getattr(args, "impact", None):
+        supplement["impact"] = args.impact
+    if supplement:
+        merged["supplement"] = supplement
+    if getattr(args, "label", None):
+        merged["labels"] = args.label
+    if getattr(args, "assignee", None):
+        merged["assignee"] = args.assignee
+    if getattr(args, "base", None):
+        merged["base"] = args.base
+    if getattr(args, "draft", False):
+        merged["draft"] = True
+    return merged
+
+
+def flatten_numbers(groups: list[str]) -> list[int]:
+    numbers = []
+    for group in groups:
+        for part in str(group).split(","):
+            part = part.strip().lstrip("#")
+            if part:
+                numbers.append(int(part))
+    return numbers
+
+
+def validate_spec(spec: dict) -> list[str]:
+    errors = []
+    title = str(spec.get("title") or "").strip()
+    if not title:
+        errors.append("titleが空です")
+    eli5 = spec.get("eli5") or {}
+    targets = eli5.get("targets") or []
+    if not targets or any(t not in ELI5_TARGETS for t in targets):
+        errors.append("eli5.targetsは利用者・開発者・運用者から1つ以上選んでください")
+    if not str(eli5.get("text") or "").strip():
+        errors.append("eli5.textが空です")
+    if not str(spec.get("summary") or "").strip():
+        errors.append("summary（概要・設計判断）が空です")
+    if not (spec.get("changes") or spec.get("entries")):
+        errors.append("changesに変更点が1つ以上必要です（差分が無い場合は --change で明示してください）")
+    verification = spec.get("verification") or {}
+    verified = len(verification.get("auto") or []) + len(verification.get("manual") or [])
+    if verified == 0:
+        errors.append("verification.autoかverification.manualに実行した検証が1つ以上必要です")
+    for item in verification.get("criteria") or []:
+        for field in ("criterion", "result", "evidence"):
+            if not str(item.get(field) or "").strip():
+                errors.append(f"verification.criteriaの{field}が空です")
+    supplement = spec.get("supplement") or {}
+    revertable = str(supplement.get("revertable") or "").strip()
+    if not revertable:
+        errors.append("supplement.revertable（取り消せるか）が空です")
+    elif not (revertable.startswith("戻せる") or revertable.startswith("戻せない")):
+        errors.append("supplement.revertableは「戻せる」か「戻せない」で始めてください")
+    if not str(supplement.get("impact") or "").strip():
+        errors.append("supplement.impact（影響範囲）が空です")
+    return errors
+
+
+def run_lint(body: str, title: str, cwd: Path) -> list[str]:
+    scripts = Path(__file__).resolve().parent
+    handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8")
+    tmp = Path(handle.name)
+    problems: list[str] = []
+    try:
+        handle.write(body)
+        handle.close()
+        for args in (["check-pr-body", "--body-file", str(tmp)], ["check-pr-title", "--title", title]):
+            completed = subprocess.run([sys.executable, str(scripts / args[0]), *args[1:]], cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+            if completed.returncode != 0:
+                problems.append(completed.stdout.strip())
+    finally:
+        tmp.unlink(missing_ok=True)
+    return problems
+
+
+def add_common_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--spec", help="PR仕様のJSONファイル")
+    parser.add_argument("--base", help="基準branch（既定: main）")
+    parser.add_argument("--head", default="", help="比較するref（既定: HEAD）")
+    parser.add_argument("--template", default=str(repo_root() / ".github" / "pull_request_template.md"))
+
+
+def add_create_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--title")
+    parser.add_argument("--closes", action="append", help="閉じるIssue番号（カンマ区切り可、複数回可）")
+    parser.add_argument("--refs", action="append", help="関連するが閉じないIssue番号")
+    parser.add_argument("--eli5-target", action="append", help="利用者 / 開発者 / 運用者（カンマ区切り可）")
+    parser.add_argument("--eli5-text")
+    parser.add_argument("--summary")
+    parser.add_argument("--change", action="append", help="変更点の箇条書き（複数回可）")
+    parser.add_argument("--change-summary", action="append", help="ツリーの概要上書き: path=概要")
+    parser.add_argument("--verification-auto", action="append")
+    parser.add_argument("--verification-manual", action="append")
+    parser.add_argument("--verification-unconfirmed", action="append")
+    parser.add_argument("--criteria", action="append", help="'完了条件|結果|根拠・証跡'（複数回可）")
+    parser.add_argument("--screen")
+    parser.add_argument("--revertable")
+    parser.add_argument("--impact")
+    parser.add_argument("--label", action="append")
+    parser.add_argument("--assignee", default="Hyd3-14")
+    parser.add_argument("--draft", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="本文を表示するだけでPRを作成しない")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    cwd = repo_root()
+    if argv[:1] == ["tree"]:
+        parser = argparse.ArgumentParser(description="git差分から```diffファイルツリーを生成する")
+        add_common_args(parser)
+        args = parser.parse_args(argv[1:])
+        base = args.base or "main"
+        entries = collect_entries(base, args.head or "HEAD", cwd)
+        spec = load_spec(args.spec)
+        entries = apply_change_summaries(entries, spec.get("change_summaries"))
+        print(render_diff_file_tree(entries, collect_base_dirs(base, cwd)))
+        return 0
+
+    parser = argparse.ArgumentParser(description="PR本文を組み立ててlintを通しPRを作成する")
+    add_common_args(parser)
+    add_create_args(parser)
+    args = parser.parse_args(argv)
+    spec = merge_cli_spec(load_spec(args.spec), args)
+    base = spec.get("base") or args.base or "main"
+    template_text = Path(args.template).read_text(encoding="utf-8")
+
+    errors = validate_spec(spec)
+    if errors:
+        print("PR仕様に不備があります:", file=sys.stderr)
+        for error in errors:
+            print(f"- {error}", file=sys.stderr)
+        return 1
+
+    head = args.head or "HEAD"
+    branch = ""
+    try:
+        branch = git(["branch", "--show-current"], cwd).strip()
+    except RuntimeError:
+        branch = ""
+    if spec.get("entries") is None:
+        try:
+            spec["entries"] = collect_entries(base, head, cwd)
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if not spec.get("changes") and not spec.get("entries"):
+        print("差分が取得できませんでした。--base を確認するか --change を指定してください", file=sys.stderr)
+        return 1
+
+    try:
+        body = render_body(spec, template_text)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    lint_problems = run_lint(body, str(spec.get("title") or ""), cwd)
+    if lint_problems:
+        print("事前lintに失敗しました。PRは作成しません:", file=sys.stderr)
+        for problem in lint_problems:
+            print(problem, file=sys.stderr)
+        return 1
+
+    if args.dry_run:
+        print(body, end="")
+        return 0
+
+    if branch in PROTECTED_BRANCHES:
+        print(f"保護branch（{branch}）からはPRを作成しません。作業branchで実行してください", file=sys.stderr)
+        return 1
+    handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8")
+    tmp = Path(handle.name)
+    try:
+        handle.write(body)
+        handle.close()
+        command = ["gh", "pr", "create", "--title", str(spec["title"]), "--body-file", str(tmp), "--base", base]
+        assignees = spec.get("assignee") or args.assignee
+        if assignees:
+            values = assignees if isinstance(assignees, list) else str(assignees).split(",")
+            for value in values:
+                if value.strip():
+                    command.extend(["--assignee", value.strip()])
+        for label in spec.get("labels") or []:
+            command.extend(["--label", label])
+        if spec.get("draft"):
+            command.append("--draft")
+        completed = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        print(completed.stdout.strip())
+        return completed.returncode
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

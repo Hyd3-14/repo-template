@@ -33,6 +33,7 @@
 - Issue間の依存の辺はGitHubのネイティブ依存（Relationships、またはghの`--blocked-by`／`--add-blocked-by`）だけが持ち、本文に辺を宣言しない。本文側の置き場はIssue Formsの「依存メモ」欄で、辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書く。辺と理由を分けるのは、本文の宣言が古くなってネイティブ側と食い違う事故を防ぐため。
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`画面の変更`、`検証結果`、`補足・残リスク`の7見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。`画面の変更`には、画面を変えた場合は変更前後の画像と確認した画面幅を書き、画面を触らない場合は「なし」と書く。スクリーンショットが撮れない環境では「未確認」と理由を書き、撮れないこと自体はPRのブロッカーにしない。
+- Issue・PRの書式逸脱は機械検知する。`scripts/check-pr-body`（必須見出し・空セクション・未記入プレースホルダー、`## 変更点` のdiffブロック必須化＝ `+` / `-` 行が無い無印diffブロックの拒否、完了条件の逆照合表の3列検査）、`scripts/check-pr-title`（Conventional Commits形式）、`scripts/check-issue-body`（Issue Formの必須label）を備え、`.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` がPR・Issueの作成・編集時に実行する。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。Issue・PRの作成支援は `scripts/repo-issue` と `scripts/repo-pr`（差分からのdiff形式ファイルツリー自動生成、事前lint、既定Assignee `Hyd3-14`、`--dry-run`）を使う。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
@@ -149,6 +150,13 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 - `.github/workflows/dependabot-triage.yml`
 - `.github/workflows/automerge-dependabot.yml`
 - `.github/workflows/github-actions-static-checks.yml`
+- `.github/workflows/pr-writing-check.yml`
+- `.github/workflows/issue-writing-check.yml`
+- `scripts/check-pr-body`
+- `scripts/check-pr-title`
+- `scripts/check-issue-body`
+- `scripts/repo-pr`
+- `scripts/repo-issue`
 - `scripts/ci-changes`
 - `scripts/docs-toc`
 - `scripts/docs-toc-targets.json`
