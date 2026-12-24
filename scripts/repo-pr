@@ -29,7 +29,6 @@ SECTION_KEYS = [
     ("issues", "## 関連Issue"),
     ("summary", "## 概要"),
     ("changes", "## 変更点"),
-    ("screen", "## 画面の変更"),
     ("verification", "## 検証結果"),
     ("supplement", "## 補足"),
 ]
@@ -349,7 +348,6 @@ def render_body(spec: dict, template_text: str) -> str:
         ) or "なし",
         "summary": str(spec.get("summary") or "").strip(),
         "changes": "\n".join(change_lines),
-        "screen": str(spec.get("screen") or "なし").strip(),
         "verification": "\n".join(
             render_verification_list("自動", verification.get("auto")) +
             render_verification_list("手動", verification.get("manual")) +
@@ -471,8 +469,6 @@ def merge_cli_spec(spec: dict, args: argparse.Namespace) -> dict:
         verification["criteria"] = criteria
     if verification:
         merged["verification"] = verification
-    if getattr(args, "screen", None):
-        merged["screen"] = args.screen
     supplement = dict(merged.get("supplement") or {})
     if getattr(args, "revertable", None):
         supplement["revertable"] = args.revertable
@@ -572,7 +568,7 @@ def add_create_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--verification-manual", action="append")
     parser.add_argument("--verification-unconfirmed", action="append")
     parser.add_argument("--criteria", action="append", help="'完了条件|結果|根拠・証跡'（複数回可）")
-    parser.add_argument("--screen")
+    parser.add_argument("--screen", help=argparse.SUPPRESS)  # 廃止した節。旧呼び出しを失敗させない
     parser.add_argument("--revertable")
     parser.add_argument("--impact")
     parser.add_argument("--label", action="append")

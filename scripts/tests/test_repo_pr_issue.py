@@ -83,8 +83,8 @@ class RenderBodyTest(unittest.TestCase):
         self.assertIn("```diff", body)
         result = check_pr_body.check(body, PR_TEMPLATE)
         self.assertTrue(result["ok"], result["problems"])
-        # 見出し順はテンプレート順（画面の変更が検証結果より前）
-        self.assertLess(body.index("## 画面の変更"), body.index("## 検証結果"))
+        # 旧specのscreenは無視する
+        self.assertNotIn("画面の変更", body)
 
     def test_validate_specが不足を検出する(self) -> None:
         spec = valid_pr_spec()

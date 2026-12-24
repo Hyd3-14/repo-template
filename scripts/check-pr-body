@@ -25,6 +25,9 @@ BOT_LOGINS = {
     "bot",
 }
 SKIP_BASE_REFS = {"production"}
+RETIRED_HEADINGS = {
+    "## 画面の変更": "節ごと削除し、画像はscripts/repo-pr-screenshotsでPull Request Artifactsへ公開してください",
+}
 H2_RE = re.compile(r"^ {0,3}##(?!#)[ \t]+(.+?)[ \t]*$")
 FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
@@ -204,6 +207,9 @@ def validate_body(body: str, template_text: str) -> list[str]:
     for heading in required:
         if heading in sections:
             problems.extend(_section_problems(heading, sections[heading]))
+    for heading, advice in RETIRED_HEADINGS.items():
+        if heading in headings and heading not in required:
+            problems.append(f"廃止した見出しがあります: {heading}。{advice}")
     problems.extend(_diff_problems(blocks))
     problems.extend(_criteria_table_problems(body.splitlines()))
     return problems

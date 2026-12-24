@@ -36,10 +36,6 @@ Python標準ライブラリで検査する。
 
 - 検査を追加する
 
-## 画面の変更
-
-なし
-
 ## 検証結果
 
 - 自動: mise run validate
@@ -64,9 +60,14 @@ class CheckPrBodyTest(unittest.TestCase):
         self.assertTrue(result["ok"], result["problems"])
 
     def test_必須見出しの欠落を検出する(self) -> None:
-        body = VALID_BODY.replace("## 画面の変更\n\nなし\n\n", "")
+        body = VALID_BODY.replace("## 概要・設計判断\n\nPython標準ライブラリで検査する。\n\n", "")
         problems = check_pr_body.validate_body(body, TEMPLATE)
-        self.assertTrue(any("画面の変更" in p for p in problems), problems)
+        self.assertTrue(any("概要・設計判断" in p for p in problems), problems)
+
+    def test_廃止した画面の変更節を検出する(self) -> None:
+        body = VALID_BODY.replace("## 検証結果", "## 画面の変更\n\nなし\n\n## 検証結果")
+        problems = check_pr_body.validate_body(body, TEMPLATE)
+        self.assertTrue(any("廃止" in p and "画面の変更" in p for p in problems), problems)
 
     def test_空セクションとコメントだけのセクションを検出する(self) -> None:
         body = VALID_BODY.replace("Python標準ライブラリで検査する。", "<!-- 書くこと -->")
@@ -114,7 +115,7 @@ class CheckPrBodyTest(unittest.TestCase):
         self.assertTrue(result["skipped"])
 
     def test_テンプレートから必須見出しを抽出する(self) -> None:
-        self.assertEqual(len(check_pr_body.extract_template_headings(TEMPLATE)), 7)
+        self.assertEqual(len(check_pr_body.extract_template_headings(TEMPLATE)), 6)
 
 
 if __name__ == "__main__":
