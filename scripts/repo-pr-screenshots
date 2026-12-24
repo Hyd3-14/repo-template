@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""スクリーンショットのギャラリーを作り、Pull Request Artifactsへ公開する。
+
+例:
+  scripts/repo-pr-screenshots shots/ --out gallery.html
+  scripts/repo-pr-screenshots before.png after.png --pr 123
+  scripts/repo-pr-screenshots shots/ --pr 123 --mode markdown --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+EXTENSIONS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+# gh-pr-artifactのMarkdown添付の上限。https://github.com/github/gh-pr-artifact#markdown-attachments
+MAX_ATTACHMENTS = 50
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+ZOOMS = (("fit", "幅合わせ"), ("100", "100%"), ("150", "150%"), ("200", "200%"))
+INSTALL_HINT = "gh pr-artifactが使えません。次で導入してください: gh extension install github/gh-pr-artifact"
+
+STYLE = """
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; margin: 16px; background: Canvas; color: CanvasText; }
+fieldset { border: 1px solid GrayText; border-radius: 6px; margin: 0 0 12px; }
+label { display: inline-block; margin: 4px 12px 4px 0; cursor: pointer; overflow-wrap: anywhere; }
+figure { margin: 0 0 24px; }
+figcaption { font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+.frame { overflow: auto; }
+img { display: block; border: 1px solid GrayText; }
+#zoom-fit:checked ~ main img { max-width: 100%; height: auto; }
+#zoom-150:checked ~ main img { zoom: 1.5; }
+#zoom-200:checked ~ main img { zoom: 2; }
+""".strip()
+
+
+def image_mime(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def collect_images(paths: list[str]) -> list[dict]:
+    """ファイルとディレクトリから画像を集める。中身が画像でないものは公開しないよう拒否する。"""
+    found: list[tuple[str, Path]] = []
+    for raw in paths:
+        path = Path(raw)
+        if path.is_dir():
+            found.extend(
+                (child.relative_to(path).as_posix(), child)
+                for child in sorted(path.rglob("*"))
+                if child.is_file() and child.suffix.lower() in EXTENSIONS
+            )
+        elif path.is_file():
+            if path.suffix.lower() not in EXTENSIONS:
+                raise ValueError(f"対応していない形式です（PNG / JPEG / WebPのみ）: {path}")
+            found.append((path.name, path))
+        else:
+            raise ValueError(f"ファイルがありません: {path}")
+    if not found:
+        raise ValueError("画像が1つもありません")
+    images = []
+    for name, path in found:
+        data = path.read_bytes()
+        mime = image_mime(data)
+        if mime is None:
+            raise ValueError(f"中身がPNG / JPEG / WebPではありません: {path}")
+        images.append({"name": name, "path": path.resolve(), "data": data, "mime": mime})
+    return images
+
+
+def render_html(images: list[dict], title: str) -> str:
+    """JavaScriptを使わず、ラジオボタンとCSSだけで倍率と表示対象を切り替えるHTMLを作る。"""
+    controls = []
+    zoom_labels = []
+    for key, label in ZOOMS:
+        checked = " checked" if key == "fit" else ""
+        controls.append(f'<input type="radio" name="zoom" id="zoom-{key}"{checked}>')
+        zoom_labels.append(f'<label for="zoom-{key}">{label}</label>')
+    controls.append('<input type="radio" name="file" id="file-all" checked>')
+    file_labels = [f'<label for="file-all">すべて（{len(images)}）</label>']
+    rules = []
+    figures = []
+    for index, image in enumerate(images):
+        name = html.escape(image["name"])
+        controls.append(f'<input type="radio" name="file" id="file-{index}">')
+        file_labels.append(f'<label for="file-{index}">{name}</label>')
+        rules.append(f"#file-{index}:checked ~ main figure:not(#shot-{index}) {{ display: none; }}")
+        data = base64.b64encode(image["data"]).decode("ascii")
+        figures.append(
+            f'<figure id="shot-{index}"><figcaption>{name}</figcaption>'
+            f'<div class="frame"><img src="data:{image["mime"]};base64,{data}" alt="{name}"></div></figure>'
+        )
+    # labelはinputと離れた場所に置くため、選択状態とfocusをCSSで反映する。
+    ids = [f"zoom-{key}" for key, _ in ZOOMS] + ["file-all"] + [f"file-{i}" for i in range(len(images))]
+    for element_id in ids:
+        rules.append(f'#{element_id}:checked ~ nav label[for="{element_id}"] {{ font-weight: 700; text-decoration: underline; }}')
+        rules.append(f'#{element_id}:focus-visible ~ nav label[for="{element_id}"] {{ outline: 2px solid Highlight; }}')
+    hidden = "body > input { position: absolute; opacity: 0; pointer-events: none; }"
+    return "\n".join([
+        "<!doctype html>",
+        '<html lang="ja">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{html.escape(title)}</title>",
+        "<style>",
+        STYLE,
+        hidden,
+        *rules,
+        "</style>",
+        "</head>",
+        "<body>",
+        *controls,
+        "<nav>",
+        f"<fieldset><legend>表示倍率</legend>{''.join(zoom_labels)}</fieldset>",
+        f"<fieldset><legend>ファイル</legend>{''.join(file_labels)}</fieldset>",
+        "</nav>",
+        "<main>",
+        *figures,
+        "</main>",
+        "</body>",
+        "</html>",
+        "",
+    ])
+
+
+def render_markdown(images: list[dict], refs: list[str], title: str) -> str:
+    blocks = [f"# {title}"]
+    for image, ref in zip(images, refs):
+        label = re.sub(r"([\\`*_\[\]<>#])", r"\\\1", image["name"])
+        blocks.append(f"## {label}\n\n![{label}](<{ref}>)")
+    return "\n\n".join(blocks) + "\n"
+
+
+def build_command(args: argparse.Namespace, body_file: Path, attachments: list[Path]) -> list[str]:
+    command = ["gh", "pr-artifact", "publish", str(args.pr), "--name", args.name, "--body-file", str(body_file)]
+    if args.mode == "html":
+        command.extend(["--type", "embedded_html"])
+    if args.repo:
+        command.extend(["--repo", args.repo])
+    if args.commit is not None:
+        command.extend(["--commit", args.commit])
+    for path in attachments:
+        command.extend(["--attach", str(path)])
+    return command
+
+
+def publish(args: argparse.Namespace, images: list[dict], content: str) -> int:
+    with tempfile.TemporaryDirectory() as directory:
+        workdir = Path(directory)
+        attachments: list[Path] = []
+        if args.mode == "markdown":
+            # 空白や#を含む名前と同名ファイルは--attachで扱えないため、連番の名前に写す。
+            for index, image in enumerate(images, start=1):
+                target = workdir / f"image-{index:02d}{image['path'].suffix.lower()}"
+                shutil.copyfile(image["path"], target)
+                attachments.append(target)
+            content = render_markdown(images, [path.name for path in attachments], args.name)
+        body_file = workdir / ("gallery.html" if args.mode == "html" else "gallery.md")
+        body_file.write_text(content, encoding="utf-8")
+        command = build_command(args, body_file, attachments)
+        if args.dry_run:
+            print(shlex.join(command))
+            return 0
+        try:
+            available = subprocess.run(["gh", "pr-artifact", "--help"], capture_output=True, check=False).returncode == 0
+        except FileNotFoundError:
+            available = False
+        if not available:
+            print(INSTALL_HINT, file=sys.stderr)
+            return 1
+        return subprocess.run(command, check=False).returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="スクリーンショットのギャラリーを作りPR Artifactsへ公開する")
+    parser.add_argument("paths", nargs="*", help="PNG / JPEG / WebPのファイルかディレクトリ")
+    parser.add_argument("--out", help="ギャラリーをこのファイルへ書き出す")
+    parser.add_argument("--dry-run", action="store_true", help="公開せず、対象と実行するコマンドを表示する")
+    parser.add_argument("--mode", choices=("html", "markdown"), default="html", help="画像の合計が大きいときはmarkdown")
+    parser.add_argument("--pr", type=int, help="公開先のPR番号")
+    parser.add_argument("--repo", help="OWNER/REPO")
+    parser.add_argument("--name", default="Screenshots", help="artifact名（既定: Screenshots）")
+    parser.add_argument("--commit", help="関連付けるcommit（40桁か64桁のOID）")
+    args = parser.parse_args(argv)
+    if not (args.out or args.pr or args.dry_run):
+        parser.error("--out、--pr、--dry-runのいずれかを指定してください")
+
+    try:
+        images = collect_images(args.paths)
+        if args.mode == "markdown":
+            if len(images) > MAX_ATTACHMENTS:
+                raise ValueError(f"添付できる画像は{MAX_ATTACHMENTS}個までです: {len(images)}個")
+            for image in images:
+                if len(image["data"]) > MAX_ATTACHMENT_BYTES:
+                    raise ValueError(f"添付できる画像は10MBまでです: {image['path']}")
+            content = render_markdown(images, [str(image["path"]) for image in images], args.name)
+        else:
+            content = render_html(images, args.name)
+        if args.out:
+            Path(args.out).write_text(content, encoding="utf-8")
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    if args.dry_run:
+        for image in images:
+            print(f"{image['name']} ({len(image['data'])} bytes)")
+        print(f"本文: {len(content.encode('utf-8'))} bytes（{args.mode}）")
+    return publish(args, images, content) if args.pr else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
