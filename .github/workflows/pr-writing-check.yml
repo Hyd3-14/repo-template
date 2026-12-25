@@ -14,25 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check-pr-writing:
-    name: Check PR title and body
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
+  # 実体は Hyd3-14/ci の reusable workflow が持つ。
+  # ローカル事前 lint 用の scripts/check-pr-* は repo-pr から参照されるため残す。
+  check:
+    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # main after v1.2.0
     permissions:
       contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Validate PR title and body
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-        shell: bash
-        run: |
-          ./scripts/check-pr-title
-          ./scripts/check-pr-body
