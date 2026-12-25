@@ -21,6 +21,6 @@ jobs:
   # 実体は Hyd3-14/ci の reusable workflow が持つ。
   # ローカル事前 lint 用の scripts/check-issue-body は repo-issue から参照されるため残す。
   check:
-    uses: Hyd3-14/ci/.github/workflows/issue-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # main after v1.2.0
+    uses: Hyd3-14/ci/.github/workflows/issue-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # v1.3.0
     permissions:
       contents: read
