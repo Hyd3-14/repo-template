@@ -34,7 +34,7 @@
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`検証結果`、`補足・残リスク`の6見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。
 - 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。`scripts/repo-pr-screenshots`がギャラリーを作り、`gh pr-artifact publish`で公開する（`gh extension install github/gh-pr-artifact`が必要。public previewのため利用権は利用者ごとに付与される）。画面を変えた場合は、変更前後が分かるファイル名にし、確認した画面幅もファイル名か`検証結果`に書く。スクリーンショットが撮れない環境では`検証結果`の未確認に理由を書き、撮れないこと自体はPRのブロッカーにしない。
-- Issue・PRの書式逸脱は機械検知する。`scripts/check-pr-body`（必須見出し・空セクション・未記入プレースホルダー、`## 変更点` のdiffブロック必須化＝ `+` / `-` 行が無い無印diffブロックの拒否、完了条件の逆照合表の3列検査）、`scripts/check-pr-title`（Conventional Commits形式）、`scripts/check-issue-body`（Issue Formの必須label）を備え、`.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` がPR・Issueの作成・編集時に実行する。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。Issue・PRの作成支援は `scripts/repo-issue` と `scripts/repo-pr`（差分からのdiff形式ファイルツリー自動生成、事前lint、既定Assignee `Hyd3-14`、`--dry-run`）を使う。
+- Issue・PRの書式逸脱は機械検知する。CI側は `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が Hyd3-14/ci の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。ローカル事前lint用に `scripts/check-pr-body`（必須見出し・空セクション・未記入プレースホルダー、`## 変更点` のdiffブロック必須化＝ `+` / `-` 行が無い無印diffブロックの拒否、完了条件の逆照合表の3列検査）、`scripts/check-pr-title`（Conventional Commits形式）、`scripts/check-issue-body`（Issue Formの必須label）を残している。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。Issue・PRの作成支援は `scripts/repo-issue` と `scripts/repo-pr`（差分からのdiff形式ファイルツリー自動生成、事前lint、既定Assignee `Hyd3-14`、`--dry-run`）を使う。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
@@ -44,7 +44,7 @@
 
 ## GitHub Actions baseline
 
-`.github/workflows/github-actions-static-checks.yml`は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。実体は`jactionlint`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/jactionlint.yaml`で検査）、`zizmor`、`pinact`を検証し、`jactionlint`成功後、後2者を並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset と Dependabot auto-merge が完全一致で参照する必須 check 名と合わなくなるためです。
+`.github/workflows/github-actions-static-checks.yml`、`pr-writing-check.yml`、`issue-writing-check.yml` は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。`github-actions-static-checks.yml` の実体は`jactionlint`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/jactionlint.yaml`で検査）、`zizmor`、`pinact`を検証し、`jactionlint`成功後、後2者を並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset と Dependabot auto-merge が完全一致で参照する必須 check 名と合わなくなるためです。`pr-writing-check.yml` と `issue-writing-check.yml` は required check に含まれないため、集約jobは置きません。
 
 全workflowでは、次の規約を共通baselineとします。
 

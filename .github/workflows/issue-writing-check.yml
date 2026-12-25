@@ -8,6 +8,8 @@ on:
       - reopened
       - typed
       - untyped
+      - labeled
+      - unlabeled
 
 permissions: {}
 
@@ -16,23 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check-issue-writing:
-    name: Check Issue body
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
+  # 実体は Hyd3-14/ci の reusable workflow が持つ。
+  # ローカル事前 lint 用の scripts/check-issue-body は repo-issue から参照されるため残す。
+  check:
+    uses: Hyd3-14/ci/.github/workflows/issue-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # v1.3.0
     permissions:
       contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Validate Issue body
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          ISSUE_TYPE: ${{ github.event.issue.type.name }}
-          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
-          ISSUE_AUTHOR_TYPE: ${{ github.event.issue.user.type }}
-        shell: bash
-        run: ./scripts/check-issue-body
