@@ -4,6 +4,7 @@
 例:
   scripts/repo-pr-screenshots shots/ --out gallery.html
   scripts/repo-pr-screenshots before.png after.png --pr 123
+  scripts/repo-pr-screenshots after.png --new-ui --pr 123
   scripts/repo-pr-screenshots shots/ --pr 123 --mode markdown --dry-run
 """
 
@@ -25,6 +26,8 @@ EXTENSIONS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", 
 MAX_ATTACHMENTS = 50
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 ZOOMS = (("fit", "幅合わせ"), ("100", "100%"), ("150", "150%"), ("200", "200%"))
+BEFORE_RE = re.compile(r"(?:^|[^a-z0-9])before(?:[^a-z0-9]|$)", re.IGNORECASE)
+AFTER_RE = re.compile(r"(?:^|[^a-z0-9])after(?:[^a-z0-9]|$)", re.IGNORECASE)
 INSTALL_HINT = "gh pr-artifactが使えません。次で導入してください: gh extension install github/gh-pr-artifact"
 
 STYLE = """
@@ -79,6 +82,23 @@ def collect_images(paths: list[str]) -> list[dict]:
             raise ValueError(f"中身がPNG / JPEG / WebPではありません: {path}")
         images.append({"name": name, "path": path.resolve(), "data": data, "mime": mime})
     return images
+
+
+def validate_before_after(images: list[dict]) -> None:
+    """既定で変更前（before）と変更後（after）の両方の画像があるかを検査する。"""
+    has_before = any(BEFORE_RE.search(image["name"]) for image in images)
+    has_after = any(AFTER_RE.search(image["name"]) for image in images)
+    missing = []
+    if not has_before:
+        missing.append("before（変更前）")
+    if not has_after:
+        missing.append("after（変更後）")
+    if missing:
+        missing_text = "・".join(missing)
+        raise ValueError(
+            f"既存 UI の変更では変更前（before）と変更後（after）の両方のスクリーンショットが必要です（不足: {missing_text}）。\n"
+            "新規画面などで変更前が存在しない場合は --new-ui を明示指定してください。"
+        )
 
 
 def render_html(images: list[dict], title: str) -> str:
@@ -195,12 +215,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", help="OWNER/REPO")
     parser.add_argument("--name", default="Screenshots", help="artifact名（既定: Screenshots）")
     parser.add_argument("--commit", help="関連付けるcommit（40桁か64桁のOID）")
+    parser.add_argument("--new-ui", action="store_true", help="新規画面など変更前（before）が存在しない場合のみ指定して単一状態の公開を許可する")
     args = parser.parse_args(argv)
     if not (args.out or args.pr or args.dry_run):
         parser.error("--out、--pr、--dry-runのいずれかを指定してください")
 
     try:
         images = collect_images(args.paths)
+        if not args.new_ui:
+            validate_before_after(images)
         if args.mode == "markdown":
             if len(images) > MAX_ATTACHMENTS:
                 raise ValueError(f"添付できる画像は{MAX_ATTACHMENTS}個までです: {len(images)}個")
