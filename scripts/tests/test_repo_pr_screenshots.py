@@ -38,7 +38,7 @@ class ScreenshotsTest(unittest.TestCase):
 
     def test_複数画像を自己完結HTMLに埋め込む(self) -> None:
         target = self.root / "gallery.html"
-        code, _, err = self.run_main(str(self.shots), "--out", str(target))
+        code, _, err = self.run_main(str(self.shots), "--new-ui", "--out", str(target))
         self.assertEqual(code, 0, err)
         text = target.read_text(encoding="utf-8")
         for mime, data in (("png", PNG), ("jpeg", JPEG), ("webp", WEBP)):
@@ -62,7 +62,7 @@ class ScreenshotsTest(unittest.TestCase):
 
     def test_dry_runはghを呼ばずにコマンドを表示する(self) -> None:
         with mock.patch.object(screenshots.subprocess, "run") as run:
-            code, out, _ = self.run_main(str(self.shots), "--pr", "12", "--dry-run")
+            code, out, _ = self.run_main(str(self.shots), "--new-ui", "--pr", "12", "--dry-run")
         self.assertEqual(code, 0)
         run.assert_not_called()
         self.assertIn("gh pr-artifact publish 12 --name Screenshots", out)
@@ -71,7 +71,7 @@ class ScreenshotsTest(unittest.TestCase):
     def test_HTMLをPR_Artifactsへ公開する(self) -> None:
         done = subprocess.CompletedProcess([], 0)
         with mock.patch.object(screenshots.subprocess, "run", return_value=done) as run:
-            code, _, _ = self.run_main(str(self.shots), "--pr", "12", "--repo", "o/r", "--name", "UI", "--commit", "a" * 40)
+            code, _, _ = self.run_main(str(self.shots), "--new-ui", "--pr", "12", "--repo", "o/r", "--name", "UI", "--commit", "a" * 40)
         self.assertEqual(code, 0)
         command = run.call_args_list[-1].args[0]
         self.assertEqual(command[:7], ["gh", "pr-artifact", "publish", "12", "--name", "UI", "--body-file"])
@@ -90,7 +90,7 @@ class ScreenshotsTest(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
 
         with mock.patch.object(screenshots.subprocess, "run", side_effect=fake_run):
-            code, _, _ = self.run_main(str(self.shots), "--pr", "12", "--mode", "markdown")
+            code, _, _ = self.run_main(str(self.shots), "--new-ui", "--pr", "12", "--mode", "markdown")
         self.assertEqual(code, 0)
         self.assertEqual(seen["data"], [PNG, JPEG, WEBP])
         for path in seen["attached"]:
@@ -99,10 +99,55 @@ class ScreenshotsTest(unittest.TestCase):
     def test_拡張機能が無ければ導入方法を示して失敗する(self) -> None:
         missing = subprocess.CompletedProcess([], 1)
         with mock.patch.object(screenshots.subprocess, "run", return_value=missing) as run:
-            code, _, err = self.run_main(str(self.shots), "--pr", "12")
+            code, _, err = self.run_main(str(self.shots), "--new-ui", "--pr", "12")
         self.assertEqual(code, 1)
         self.assertEqual(run.call_count, 1)
         self.assertIn("gh extension install github/gh-pr-artifact", err)
+
+    def test_afterのみはエラーになりoutもghも実行しない(self) -> None:
+        after_only = self.root / "after-only"
+        after_only.mkdir()
+        (after_only / "01-after-pc.png").write_bytes(PNG)
+        target = self.root / "should-not-exist.html"
+        with mock.patch.object(screenshots.subprocess, "run") as run:
+            code, _, err = self.run_main(str(after_only), "--out", str(target), "--pr", "12")
+        self.assertEqual(code, 1)
+        self.assertIn("before", err)
+        self.assertIn("--new-ui", err)
+        self.assertFalse(target.exists())
+        run.assert_not_called()
+
+    def test_beforeのみはエラーになる(self) -> None:
+        before_only = self.root / "before-only"
+        before_only.mkdir()
+        (before_only / "00-before-pc.png").write_bytes(PNG)
+        code, _, err = self.run_main(str(before_only), "--dry-run")
+        self.assertEqual(code, 1)
+        self.assertIn("after", err)
+        self.assertIn("--new-ui", err)
+
+    def test_beforeとafterが揃っていればnew_ui不要で通る(self) -> None:
+        flat = self.root / "flat"
+        flat.mkdir()
+        (flat / "00-before-pc.png").write_bytes(PNG)
+        (flat / "01-after-pc.png").write_bytes(PNG)
+        code, _, err = self.run_main(str(flat), "--dry-run")
+        self.assertEqual(code, 0, err)
+
+        nested = self.root / "nested"
+        (nested / "before").mkdir(parents=True)
+        (nested / "after").mkdir(parents=True)
+        (nested / "before" / "home.png").write_bytes(PNG)
+        (nested / "after" / "home.png").write_bytes(PNG)
+        code, _, err = self.run_main(str(nested), "--dry-run")
+        self.assertEqual(code, 0, err)
+
+    def test_afterのみでもnew_ui指定なら通る(self) -> None:
+        after_only = self.root / "after-only-ok"
+        after_only.mkdir()
+        (after_only / "01-after-pc.png").write_bytes(PNG)
+        code, _, err = self.run_main(str(after_only), "--new-ui", "--dry-run")
+        self.assertEqual(code, 0, err)
 
 
 if __name__ == "__main__":
