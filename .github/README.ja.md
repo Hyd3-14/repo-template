@@ -8,9 +8,9 @@
 
 | 対象 | まっさらな状態から始める場合 | このテンプレートを使う場合 |
 | --- | --- | --- |
-| Issue | タイトルは自由形式、ラベルはその場の判断 | 6種のフォームで起票し、種別は自動で設定される。優先度と期日は Issue Fields で持つ |
+| Issue | タイトルは自由形式、ラベルはその場の判断 | グローバル CLI（`repo-issue`）で作成し、書式検査は `Hyd3-14/ci` の既定テンプレートフォールバックで行う（種別と Issue Fields の規約は共通） |
 | ラベル | 時間とともに増えて散らかる | 18件の baseline を `.github/labels.yml` に宣言し、スクリプトで同期する |
-| Pull Request | テンプレートなし、書きぶりにばらつき | ELI5、関連 Issue、設計判断、検証結果、残リスクの型があり、`review:` ラベルを1つ付ける |
+| Pull Request | テンプレートなし、書きぶりにばらつき | グローバル CLI（`repo-pr`）で作成し、`Hyd3-14/ci` の既定テンプレートフォールバックで検査する。`review:` ラベルを1つ付ける |
 | リポジトリ設定 | 画面で1つずつ設定し、付け忘れに気づけない | `.github/repo-baseline.yml` に宣言し、`scripts/apply-repo-settings` で適用する |
 | default branch | 誰かが思い出すまで無防備 | `rulesets/default-branch.json` に ruleset を宣言する（PR 必須、チェック必須、force push と削除の禁止）。`scripts/apply-rulesets` で適用する |
 | CI | リポジトリごとに組み立てる | baseline のチェックに加えて、GitHub Actions の静的検証（actionlint、zizmor、ghalint、pinact）が入る |
@@ -48,7 +48,7 @@ GitHub の **Use this template** ボタンでも作れますが、その場合�
 ## 含まれるもの
 
 - `AGENTS.md`、`.editorconfig`、`.gitattributes`、`.gitignore`
-- 6種の Issue Forms と PR テンプレート（既定は日本語）
+- `Hyd3-14/ci` の PR・Issue 書式検査を呼ぶ薄い workflow（ローカルのテンプレートが無い場合は既定テンプレートへフォールバックする。公開 OSS 化時のみ外部向けテンプレートと `only_actor: Hyd3-14` を設定する）
 - ラベルの baseline と `scripts/sync-labels`
 - リポジトリ設定の宣言と `scripts/apply-repo-settings`
 - default branch の ruleset の宣言と `scripts/apply-rulesets`

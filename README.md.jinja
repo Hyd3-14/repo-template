@@ -7,3 +7,5 @@
 このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) から Copier で生成されています。共通 baseline の変更は、生成先で `copier update` を実行すると取り込めます。生成時の回答は `.copier-answers.yml` に記録されています（手で書き換えないこと）。
 
 リポジトリ固有の手順（build、test、release）は、この README と `docs/` へ追記してください。共通仕様は `docs/operations/repo-baseline.md` にまとめています。
+
+Issue・PR の作成は `dotfiles` のグローバル CLI（`repo-issue` / `repo-pr`）を使い、書式検査 CI は `Hyd3-14/ci` の既定テンプレートフォールバックで行います。公開 OSS 化時のみ外部向けテンプレートを配置し、`pr-writing-check.yml` に `only_actor: Hyd3-14` を設定します。

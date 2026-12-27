@@ -57,7 +57,7 @@ cd repo-template
 python3 scripts/check-baseline --repo <owner>/<repo>   # 現在の状態を確認する
 ```
 
-レポートを読んでから、ラベル、設定、ruleset の順に `--apply` で適用します（進め方Aと同じ順番）。ファイル側の baseline（workflow、Issue フォーム、PR テンプレート）は別で、Copier で作業用ディレクトリへ生成して必要なファイルを写すか、少しずつ取り入れてください。`check-baseline` が報告するのは GitHub 側の状態だけです。
+レポートを読んでから、ラベル、設定、ruleset の順に `--apply` で適用します（進め方Aと同じ順番）。ファイル側の baseline（workflow、ラベル、補助スクリプト）は別で、Copier で作業用ディレクトリへ生成して必要なファイルを写すか、少しずつ取り入れてください。`check-baseline` が報告するのは GitHub 側の状態だけです。
 
 ## 詰まったとき
 

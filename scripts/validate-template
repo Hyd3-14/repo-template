@@ -30,17 +30,6 @@ expected_labels = {
     "agent: blocked",
     "agent: done",
 }
-expected_forms = {"bug.yml", "feature.yml", "chore.yml", "documentation.yml", "test.yml", "security.yml"}
-expected_heading_sets = {
-    "ja": [
-        "## ELI5（利用者への変化）",
-        "## 関連Issue",
-        "## 概要・設計判断",
-        "## 変更点",
-        "## 検証結果",
-        "## 補足・残リスク",
-    ],
-}
 
 # 依存物や生成物はtemplateの契約を検証する対象ではない。CIでは存在しないが、
 # 手元でinstall後の検証が依存package内の文字列で落ちないよう除外する。
@@ -58,12 +47,6 @@ required = [
     Path("mise.lock"),
     Path("scripts/check-baseline"),
     Path("scripts/baseline-static-checks"),
-    Path("scripts/check-pr-body"),
-    Path("scripts/check-pr-title"),
-    Path("scripts/check-issue-body"),
-    Path("scripts/repo-pr"),
-    Path("scripts/repo-pr-screenshots"),
-    Path("scripts/repo-issue"),
     Path(".editorconfig"),
     Path(".gitattributes"),
     Path(".gitignore"),
@@ -78,8 +61,6 @@ required = [
     Path(".github/workflows/sync-labels.yml"),
     Path(".github/workflows/pr-writing-check.yml"),
     Path(".github/workflows/issue-writing-check.yml"),
-    Path(".github/PULL_REQUEST_TEMPLATE/default.md"),
-    Path(".github/pull_request_template.md"),
 ]
 for path in required:
     if not path.is_file():
@@ -114,38 +95,6 @@ for task in ["validate", '"baseline:check"', '"docs:check"', "fmt", "lint", '"se
 ci = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
 if not re.search(r'^\s+run:\s*mise run validate\s*$', ci, flags=re.MULTILINE):
     fail("Baseline CIはmise run validateを入口にする必要があります")
-
-forms_dir = Path(".github/ISSUE_TEMPLATE")
-actual_forms = {path.name for path in forms_dir.iterdir() if path.is_file() and path.name != "config.yml"}
-if actual_forms != expected_forms:
-    fail(f"Issue Formの構成が標準と異なります: {sorted(actual_forms)}")
-
-legacy_names = {"bug_report.yml", "feature_request.yml"}
-if any((forms_dir / name).exists() for name in legacy_names):
-    fail("旧Issue Formのファイル名がactive配置に残っています")
-
-for path in sorted(forms_dir.glob("*.yml")):
-    if path.name == "config.yml":
-        continue
-    text = path.read_text(encoding="utf-8")
-    titles = re.findall(r"^title:\s*(.*?)\s*$", text, flags=re.MULTILINE)
-    if titles:
-        fail(f"Issue Formのtitleは設定しないでください: {path}")
-    if re.search(r"\[(?:Bug|Feature|Chore)\]:|^title:\s*[\"'](?:bug|feat|chore):", text, flags=re.MULTILINE):
-        fail(f"Issue Formに種別prefixが残っています: {path}")
-
-pr_template = Path(".github/PULL_REQUEST_TEMPLATE/default.md")
-headings = [line for line in pr_template.read_text(encoding="utf-8").splitlines() if line.startswith("## ")]
-if headings not in expected_heading_sets.values():
-    fail(f"PR templateの見出し構成が標準と異なります: {headings}")
-auto_loaded_template = Path(".github/pull_request_template.md")
-if auto_loaded_template.read_text(encoding="utf-8") != pr_template.read_text(encoding="utf-8"):
-    fail("自動読み込みPR templateがcanonical templateと一致しません")
-for stale in [Path(".github/pull_request_template.md"), Path(".github/PULL_REQUEST_TEMPLATE.md")]:
-    if stale == auto_loaded_template:
-        continue
-    if stale.exists():
-        fail(f"旧PR templateのactive配置が残っています: {stale}")
 
 labels = []
 label_pattern = re.compile(r"^\s*-\s+name:\s*([\"'])(.*?)\1\s*$")

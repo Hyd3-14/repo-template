@@ -59,7 +59,7 @@ cd repo-template
 python3 scripts/check-baseline --repo <owner>/<repo>   # see where you stand
 ```
 
-Read the report, then apply each area with `--apply` in the order labels, settings, ruleset — the same order as Path A. The file-side baseline (workflows, issue forms, PR template) is separate: generate it with Copier into a scratch directory and copy the files you want, or adopt the files gradually. `check-baseline` only reports the GitHub-side state.
+Read the report, then apply each area with `--apply` in the order labels, settings, ruleset — the same order as Path A. The file-side baseline (workflows, labels, helper scripts) is separate: generate it with Copier into a scratch directory and copy the files you want, or adopt the files gradually. `check-baseline` only reports the GitHub-side state.
 
 ## Troubleshooting
 
