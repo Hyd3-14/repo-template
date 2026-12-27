@@ -24,8 +24,8 @@
 
 ## 責務
 
-- `repo-template`: README、軽量AGENTS、Issue Forms、PR template、labels、CI、Dependabotなど共通baseの元になるファイル一式を置く場所。
-- `dotfiles`: `app`、`tooling`、`security`、`dotfiles-public-safe`などproject type固有overlayの管理元と、repo-preflight、repo-bootstrap、branch検査、publish workflow、drift検査など運用仕様と実行ロジックの管理元。overlayをrepo-templateに置かないのは、`Use this template`で作ったrepositoryに使わないoverlayまでコピーされるため。
+- `repo-template`: README、軽量AGENTS、labels、CI、Dependabotなど共通baseの元になるファイル一式を置く場所。
+- `dotfiles`: `app`、`tooling`、`security`、`dotfiles-public-safe`などproject type固有overlayの管理元と、repo-preflight、repo-bootstrap、branch検査、publish workflow、drift検査、Issue/PR作成CLI（`repo-issue` / `repo-pr` / `repo-pr-screenshots`）など運用仕様と実行ロジックの管理元。overlayをrepo-templateに置かないのは、`Use this template`で作ったrepositoryに使わないoverlayまでコピーされるため。
 
 ## 共通仕様
 
@@ -33,8 +33,8 @@
 - Issue間の依存の辺はGitHubのネイティブ依存（Relationships、またはghの`--blocked-by`／`--add-blocked-by`）だけが持ち、本文に辺を宣言しない。本文側の置き場はIssue Formsの「依存メモ」欄で、辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書く。辺と理由を分けるのは、本文の宣言が古くなってネイティブ側と食い違う事故を防ぐため。
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`検証結果`、`補足・残リスク`の6見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。
-- 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。`scripts/repo-pr-screenshots`がギャラリーを作り、`gh pr-artifact publish`で公開する（`gh extension install github/gh-pr-artifact`が必要。public previewのため利用権は利用者ごとに付与される）。`scripts/repo-pr-screenshots`は既定で変更前（`before`）と変更後（`after`）の両方の画像を必須検査し、新規画面など変更前が存在しない場合だけ`--new-ui`を明示指定して単一状態の公開を許可する。確認した画面幅もファイル名か`検証結果`に書く。スクリーンショットが撮れない環境では`検証結果`の未確認に理由を書き、撮れないこと自体はPRのブロッカーにしない。
-- Issue・PRの書式逸脱は機械検知する。CI側は `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が Hyd3-14/ci の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。ローカル事前lint用に `scripts/check-pr-body`（必須見出し・空セクション・未記入プレースホルダー、`## 変更点` のdiffブロック必須化＝ `+` / `-` 行が無い無印diffブロックの拒否、完了条件の逆照合表の3列検査）、`scripts/check-pr-title`（Conventional Commits形式）、`scripts/check-issue-body`（Issue Formの必須label）を残している。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。Issue・PRの作成支援は `scripts/repo-issue` と `scripts/repo-pr`（差分からのdiff形式ファイルツリー自動生成、事前lint、既定Assignee `Hyd3-14`、`--dry-run`）を使う。
+- 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。`dotfiles`のグローバルCLI（`repo-pr-screenshots`）がギャラリーを作り、`gh pr-artifact publish`で公開する（`gh extension install github/gh-pr-artifact`が必要。public previewのため利用権は利用者ごとに付与される）。`repo-pr-screenshots`は既定で変更前（`before`）と変更後（`after`）の両方の画像を必須検査し、新規画面など変更前が存在しない場合だけ`--new-ui`を明示指定して単一状態の公開を許可する。確認した画面幅もファイル名か`検証結果`に書く。スクリーンショットが撮れない環境では`検証結果`の未確認に理由を書き、撮れないこと自体はPRのブロッカーにしない。
+- Issue・PRの作成は`dotfiles`のグローバルCLI（`repo-issue` / `repo-pr`）を使い、書式検査CIは `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が `Hyd3-14/ci`（v1.4.0）の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。リポジトリ内にIssue/PRテンプレートが無い場合は `Hyd3-14/ci` の既定テンプレートへフォールバックする。公開OSSとして外部コントリビューターを受け入れる場合のみ、外部向けテンプレートを配置し `pr-writing-check.yml` に `only_actor: Hyd3-14` を設定する。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
@@ -142,23 +142,12 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 - `.gitignore`
 - `.github/repo-baseline.yml`
 - `.github/labels.yml`
-- `.github/ISSUE_TEMPLATE/bug.yml`
-- `.github/ISSUE_TEMPLATE/feature.yml`
-- `.github/ISSUE_TEMPLATE/chore.yml`
-- `.github/PULL_REQUEST_TEMPLATE/default.md`（canonical）
-- `.github/pull_request_template.md`（GitHub自動読み込み用。canonicalと同一内容）
 - `.github/workflows/ci.yml`
 - `.github/workflows/dependabot-triage.yml`
 - `.github/workflows/automerge-dependabot.yml`
 - `.github/workflows/github-actions-static-checks.yml`
 - `.github/workflows/pr-writing-check.yml`
 - `.github/workflows/issue-writing-check.yml`
-- `scripts/check-pr-body`
-- `scripts/check-pr-title`
-- `scripts/check-issue-body`
-- `scripts/repo-pr`
-- `scripts/repo-pr-screenshots`
-- `scripts/repo-issue`
 - `scripts/ci-changes`
 - `scripts/docs-toc`
 - `scripts/docs-toc-targets.json`

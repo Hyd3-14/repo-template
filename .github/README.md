@@ -8,9 +8,9 @@
 
 | Area | Starting from scratch | With this template |
 | --- | --- | --- |
-| Issues | Free-form titles, ad-hoc labels | Forms for 6 types; the type is set automatically on creation, and priority and dates live in Issue Fields |
+| Issues | Free-form titles, ad-hoc labels | Created with the global `repo-issue` CLI; checked in CI with `Hyd3-14/ci` default template fallback (type and Issue Fields conventions stay unified) |
 | Labels | Whatever accumulates over time | An 18-label baseline declared in `.github/labels.yml` and synced by script |
-| Pull requests | No template, uneven detail | A template with ELI5, linked issue, design notes, verification, and risk sections; one `review:` label per PR |
+| Pull requests | No template, uneven detail | Created with the global `repo-pr` CLI and checked via `Hyd3-14/ci` default template fallback; one `review:` label per PR |
 | Repository settings | Clicked through by hand, easy to miss one | Declared in `.github/repo-baseline.yml`, applied with `scripts/apply-repo-settings` |
 | Default branch | Unprotected until someone remembers | A ruleset declared in `rulesets/default-branch.json` (PR required, status checks required, no force push, no deletion), applied with `scripts/apply-rulesets` |
 | CI | Set up per repository | Baseline checks plus GitHub Actions static analysis (actionlint, zizmor, ghalint, pinact) |
@@ -48,7 +48,7 @@ GitHub's **Use this template** button also works, but it is a one-time copy and 
 ## What is included
 
 - `AGENTS.md`, `.editorconfig`, `.gitattributes`, `.gitignore`
-- Issue Forms for 6 types and a PR template, Japanese by default
+- Thin caller workflows for `Hyd3-14/ci` PR/Issue writing checks (falls back to default templates when local templates are absent; add external templates and `only_actor: Hyd3-14` when publishing as OSS)
 - The labels baseline and `scripts/sync-labels`
 - The repository settings declaration and `scripts/apply-repo-settings`
 - The default-branch ruleset declaration and `scripts/apply-rulesets`

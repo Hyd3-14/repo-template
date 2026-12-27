@@ -115,3 +115,12 @@ Issue #41 で検討している次の3点は、上の判断基準を満たす限
 | `docs/getting-started.md`、`docs/getting-started.ja.md` | template専用 | template repository 側の案内のため、copier の除外に入れて生成先へ配らない |
 | `.github/README.md`、`.github/README.ja.md` | template専用 | 生成先へは配らない（copier の除外） |
 | `.github/jactionlint.yaml` | base | workflow の構文・型とポリシーの検査設定として生成先へ配る（#76 で actionlint と ghalint を jactionlint へ統合） |
+
+## 追補（2026-12-27）
+
+PR/Issue 作成・検査 CLI を `dotfiles` のグローバル配置へ一本化し、`Hyd3-14/ci` v1.4.0 が既定テンプレートフォールバックに対応したため、base から以下を撤去した。
+
+| ファイル | 区分 | 理由 |
+| --- | --- | --- |
+| `.github/ISSUE_TEMPLATE/*`、`.github/PULL_REQUEST_TEMPLATE/default.md`、`.github/pull_request_template.md` | 削除 | `Hyd3-14/ci` v1.4.0 の既定テンプレートフォールバックを使う。公開 OSS 化時のみ外部向けテンプレート＋`only_actor: Hyd3-14` を各 repository に置く |
+| `scripts/repo-pr`、`scripts/repo-issue`、`scripts/check-pr-body`、`scripts/check-pr-title`、`scripts/check-issue-body`、`scripts/repo-pr-screenshots` と対応テスト | 削除 | `dotfiles` のグローバル CLI と `Hyd3-14/ci` の reusable workflow に一本化 |

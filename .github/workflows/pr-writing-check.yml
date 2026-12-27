@@ -15,8 +15,9 @@ concurrency:
 
 jobs:
   # 実体は Hyd3-14/ci の reusable workflow が持つ。
-  # ローカル事前 lint 用の scripts/check-pr-* は repo-pr から参照されるため残す。
+  # ローカルの PR テンプレートが無い場合は Hyd3-14/ci の既定テンプレートへフォールバックする。
+  # 公開 OSS 化時は外部向けテンプレートを追加し、with.only_actor: Hyd3-14 を設定する。
   check:
-    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # v1.3.0
+    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@73abbe60aa5604ce634a2c64a340a4232d9592a6 # v1.4.0
     permissions:
       contents: read
