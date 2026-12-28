@@ -7,6 +7,7 @@ cd "$repo_root"
 python3 - <<'PY'
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -50,13 +51,11 @@ required = [
     Path(".editorconfig"),
     Path(".gitattributes"),
     Path(".gitignore"),
-    Path(".github/dependabot.yml"),
+    Path("renovate.json"),
     Path(".github/repo-baseline.yml"),
     Path(".github/jactionlint.yaml"),
     Path(".github/labels.yml"),
     Path(".github/workflows/ci.yml"),
-    Path(".github/workflows/dependabot-triage.yml"),
-    Path(".github/workflows/automerge-dependabot.yml"),
     Path(".github/workflows/github-actions-static-checks.yml"),
     Path(".github/workflows/sync-labels.yml"),
     Path(".github/workflows/pr-writing-check.yml"),
@@ -188,9 +187,7 @@ ruleset_path = Path("rulesets/default-branch.json")
 if not ruleset_path.is_file():
     fail("rulesets/default-branch.jsonが必要です")
 else:
-    import json as _json
-
-    ruleset = _json.loads(ruleset_path.read_text(encoding="utf-8"))
+    ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
     if ruleset.get("enforcement") != "active":
         fail("rulesetのenforcementはactiveにしてください")
     rule_types = {rule.get("type") for rule in ruleset.get("rules", [])}
@@ -212,31 +209,20 @@ for key, value in {
     if not re.search(rf'^\s+{re.escape(key)}:\s*{re.escape(value)}\s*$', marker, flags=re.MULTILINE):
         fail(f"repository_settingsの{key}が標準と一致しません")
 
-dependabot = Path(".github/dependabot.yml").read_text(encoding="utf-8")
-if dependabot.count("default-days: 7") != dependabot.count("- package-ecosystem:"):
-    fail("Dependabotの全updaterに7日間のcooldownが必要です")
-
-expected_dependabot_labels = {
-    "github-actions": {"area: dependency", "area: ci"},
-    "npm": {"area: dependency"},
-    "docker": {"area: dependency"},
-}
-for ecosystem, expected in expected_dependabot_labels.items():
-    match = re.search(
-        rf"(?ms)^  - package-ecosystem: {re.escape(ecosystem)}\n(?P<body>.*?)(?=^  - package-ecosystem: |\Z)",
-        dependabot,
-    )
-    if not match:
-        # baseで必須なのはgithub-actionsだけ。npmとdockerはapp overlay側で、
-        # 存在する場合だけlabel構成を検査する。
-        if ecosystem == "github-actions":
-            fail(f"Dependabot updaterがありません: {ecosystem}")
-        continue
-    actual = set(
-        re.findall(r'^      - ["\']([^"\']+)["\']\s*$', match.group("body"), flags=re.MULTILINE)
-    )
-    if actual != expected:
-        fail(f"Dependabotのlabel構成が標準と異なります: {ecosystem}: {sorted(actual)}")
+try:
+    renovate_config = json.loads(Path("renovate.json").read_text(encoding="utf-8"))
+except json.JSONDecodeError as error:
+    fail(f"renovate.jsonが有効なJSONではありません: {error}")
+extends = renovate_config.get("extends") if isinstance(renovate_config, dict) else None
+if not isinstance(extends, list) or "github>Hyd3-14/ci" not in extends:
+    fail("renovate.jsonのextendsにgithub>Hyd3-14/ciが必要です")
+for dependabot_path in [
+    Path(".github/dependabot.yml"),
+    Path(".github/workflows/dependabot-triage.yml"),
+    Path(".github/workflows/automerge-dependabot.yml"),
+]:
+    if dependabot_path.exists():
+        fail(f"Dependabot設定が残っています: {dependabot_path}")
 
 static_checks = Path(".github/workflows/github-actions-static-checks.yml").read_text(encoding="utf-8")
 # Hyd3-14/ci の reusable workflow を呼ぶ形では、3 tool の job は ci 側（sha固定）にあるため本文検査をしない。
@@ -249,36 +235,6 @@ else:
     for tool in ["jactionlint", "zizmor", "pinact"]:
         if not re.search(rf'^\s+name:\s*{re.escape(tool)}\s*$', static_checks, flags=re.MULTILINE):
             fail(f"GitHub Actions static checksに{tool} jobが必要です")
-
-automerge = Path(".github/workflows/automerge-dependabot.yml").read_text(encoding="utf-8")
-# Hyd3-14/ci の reusable workflow を呼ぶ形では、実装は ci 側（sha固定）にあるため本文検査をしない
-automerge_shared = "uses: Hyd3-14/ci/.github/workflows/dependabot-automerge.yml@" in automerge
-triage_shared = "uses: Hyd3-14/ci/.github/workflows/dependabot-triage.yml@" in Path(".github/workflows/dependabot-triage.yml").read_text(encoding="utf-8")
-for required_check in ["Baseline static checks", "GitHub Actions Static Checks"]:
-    if not automerge_shared and required_check not in automerge:
-        fail(f"Dependabot auto-mergeのrequired checkが不足しています: {required_check}")
-if re.search(r"github\.actor\s*==\s*['\"]dependabot\[bot\]['\"]", automerge):
-    fail("Dependabot auto-mergeでspoof可能なgithub.actor判定を使わないでください")
-triage = Path(".github/workflows/dependabot-triage.yml").read_text(encoding="utf-8")
-if re.search(r"github\.actor\s*==\s*['\"]dependabot\[bot\]['\"]", triage):
-    fail("Dependabot triageでspoof可能なgithub.actor判定を使わないでください")
-if not triage_shared and ("Dependabot auto-merge eligibility" not in triage or "outputs:" not in triage or "update_type:" not in triage):
-    fail("Dependabot triageにauto-merge eligibility checkが必要です")
-workflow_run_section = automerge.split("  pull_request_target:", 1)[0] if not automerge_shared else ""
-if re.search(r"^\s+branches:", workflow_run_section, flags=re.MULTILINE):
-    fail("workflow_runにhead branchを誤って制限するbranches filterを置かないでください")
-after_checks_section = automerge.split("  automerge-after-checks:", 1)[1] if not automerge_shared else ""
-if "fetch-metadata@" in after_checks_section:
-    fail("workflow_run経路でdependabot/fetch-metadataを実行しないでください")
-for marker in [
-    "Dependabot Triage",
-    "Dependabot auto-merge eligibility",
-    "steps.pr.outputs.base_ref == 'main'",
-    "steps.pr.outputs.base_repo == github.repository",
-    "steps.pr.outputs.head_repo == github.repository",
-]:
-    if not automerge_shared and marker not in automerge:
-        fail(f"Dependabot workflow_runの再検証条件が不足しています: {marker}")
 
 for path in sorted(Path(".github/workflows").glob("*.y*ml")):
     workflow = path.read_text(encoding="utf-8")

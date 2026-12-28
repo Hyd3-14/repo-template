@@ -26,10 +26,10 @@ class ValidateTemplateScanTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def write(self, relative: str) -> None:
+    def write(self, relative: str, content: str = LEGACY_REFERENCE) -> None:
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(LEGACY_REFERENCE, encoding="utf-8")
+        path.write_text(content, encoding="utf-8")
 
     def validate(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -56,6 +56,33 @@ class ValidateTemplateScanTest(unittest.TestCase):
 
         self.assertNotEqual(completed.returncode, 0)
         self.assertIn("旧label参照が残っています", completed.stdout)
+
+    def test_renovateのextendsが共有プリセットでなければ失敗する(self) -> None:
+        self.write(
+            "renovate.json",
+            '{"extends": ["config:recommended"]}\n',
+        )
+
+        completed = self.validate()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("github>Hyd3-14/ci", completed.stdout)
+
+    def test_renovateのJSONが不正なら失敗する(self) -> None:
+        self.write("renovate.json", "{not json\n")
+
+        completed = self.validate()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("renovate.jsonが有効なJSONではありません", completed.stdout)
+
+    def test_Dependabot設定が残っていれば失敗する(self) -> None:
+        self.write(".github/dependabot.yml", "version: 2\n")
+
+        completed = self.validate()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("Dependabot設定が残っています", completed.stdout)
 
 
 if __name__ == "__main__":

@@ -64,5 +64,5 @@ python3 scripts/check-baseline --repo <owner>/<repo>   # 現在の状態を確�
 - **check-baseline が必須チェック不足の WARN を出す。** ruleset は `Baseline static checks` と `GitHub Actions Static Checks` の workflow を必須にしています。対象リポジトリに無いまま ruleset を適用すると、全てのマージが止まります。先に baseline の workflow（テンプレートに含まれます）を入れるか、`rulesets/default-branch.json` の宣言を、そのリポジトリで実際に走るチェックに合わせて直してください。
 - **sync-labels に STALE と出る。** GitHub 側にあって baseline に無いラベルです。`--apply` だけでは削除されません。削除には `--prune` が必要で、別の明示的な判断として扱ってください。先に、そのラベルが何に付いているかを確認してください。
 - **private リポジトリ。** ラベル、設定、ruleset は private リポジトリでも使えます。GitHub Free でも同じです。GitHub Advanced Security が必要な機能は、この baseline には含まれていません。
-- **Dependabot の自動マージが動かない。** 前提は `allow_auto_merge` で、リポジトリ設定の宣言に含まれています。`apply-repo-settings` を実行し、`check-baseline` で確認してください。
+- **Renovate が依存関係を更新しない。** `renovate.json` が `github>Hyd3-14/ci` を継承していることと、リポジトリで Renovate が有効になっていることを確認してください。自動マージの対象は全 status check が成功した minor・patch・digest の更新だけで、major の更新はレビューのため open のまま残ります。
 - **認証エラーでスクリプトが止まる。** スクリプトは `gh` を呼びます。`gh auth status` と、対象リポジトリへの管理者権限があるかを確認してください。

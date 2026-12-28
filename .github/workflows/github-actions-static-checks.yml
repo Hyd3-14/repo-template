@@ -25,8 +25,8 @@ jobs:
       contents: read
 
   # 集約 job は reusable 側ではなくここに置く。reusable 経由の check run 名には
-  # caller の job id が接頭辞で付き、ruleset と Dependabot auto-merge が完全一致で
-  # 参照する「GitHub Actions Static Checks」と合わなくなるため。
+  # caller の job id が接頭辞で付き、ruleset が完全一致で参照する必須 check 名
+  # 「GitHub Actions Static Checks」と合わなくなるため。
   static-checks:
     name: GitHub Actions Static Checks
     if: ${{ always() }}
