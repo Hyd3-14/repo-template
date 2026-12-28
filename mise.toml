@@ -2,7 +2,7 @@
 # 具体versionはmise.lockで固定する。
 
 [settings]
-# mise upgradeとmise lockで、公開から7日未満のreleaseを選ばない。Dependabotのcooldownと揃える。
+# mise upgradeとmise lockで、公開から7日未満のreleaseを選ばない。RenovateのminimumReleaseAgeと揃える。
 minimum_release_age = "7d"
 
 [tools]

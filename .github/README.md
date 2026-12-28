@@ -14,7 +14,7 @@
 | Repository settings | Clicked through by hand, easy to miss one | Declared in `.github/repo-baseline.yml`, applied with `scripts/apply-repo-settings` |
 | Default branch | Unprotected until someone remembers | A ruleset declared in `rulesets/default-branch.json` (PR required, status checks required, no force push, no deletion), applied with `scripts/apply-rulesets` |
 | CI | Set up per repository | Baseline checks plus GitHub Actions static analysis (actionlint, zizmor, ghalint, pinact) |
-| Dependencies | Manual updates | Dependabot weekly with a 7-day cooldown; minor and patch updates auto-merge when checks pass |
+| Dependencies | Manual updates | Renovate weekly with a 7-day release-age wait; minor, patch, and digest updates auto-merge when all checks pass |
 | Later baseline changes | Re-do the setup by hand | `copier update` pulls baseline changes into generated repositories |
 
 ## Quick start
@@ -52,7 +52,7 @@ GitHub's **Use this template** button also works, but it is a one-time copy and 
 - The labels baseline and `scripts/sync-labels`
 - The repository settings declaration and `scripts/apply-repo-settings`
 - The default-branch ruleset declaration and `scripts/apply-rulesets`
-- Baseline CI, GitHub Actions static checks, and Dependabot configuration
+- Baseline CI, GitHub Actions static checks, and the Renovate shared-preset configuration (`renovate.json`)
 - `scripts/ci-changes` (skips heavy jobs for docs-only PRs, fail-closed) and `scripts/docs-toc` (generates and checks tables of contents)
 - Operations docs: `docs/operations/repo-baseline.md` is the spec, and `docs/operations/manual-tasks.md` lists what stays manual (Dependabot alerts, secrets, and similar)
 

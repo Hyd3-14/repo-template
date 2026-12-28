@@ -28,6 +28,7 @@ SKIPPABLE_FILES = frozenset(
         "SECURITY.md",
         "LICENSE",
         ".github/labels.yml",
+        "renovate.json",
         ".github/pull_request_template.md",
     }
 )

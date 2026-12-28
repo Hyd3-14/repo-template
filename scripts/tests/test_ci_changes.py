@@ -23,6 +23,7 @@ class CanSkipTest(unittest.TestCase):
             ".github/ISSUE_TEMPLATE/bug.yml",
             ".github/PULL_REQUEST_TEMPLATE/default.md",
             ".github/labels.yml",
+            "renovate.json",
         ]:
             with self.subTest(path=path):
                 self.assertTrue(ci_changes.can_skip(path))

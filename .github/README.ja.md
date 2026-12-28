@@ -14,7 +14,7 @@
 | リポジトリ設定 | 画面で1つずつ設定し、付け忘れに気づけない | `.github/repo-baseline.yml` に宣言し、`scripts/apply-repo-settings` で適用する |
 | default branch | 誰かが思い出すまで無防備 | `rulesets/default-branch.json` に ruleset を宣言する（PR 必須、チェック必須、force push と削除の禁止）。`scripts/apply-rulesets` で適用する |
 | CI | リポジトリごとに組み立てる | baseline のチェックに加えて、GitHub Actions の静的検証（actionlint、zizmor、ghalint、pinact）が入る |
-| 依存関係 | 手作業で更新する | Dependabot が週次で更新し、7日間の cooldown を置く。minor と patch はチェックが通れば自動マージする |
+| 依存関係 | 手作業で更新する | Renovate が週次で更新し、公開後7日間の待機（`minimumReleaseAge`）を置く。minor・patch・digest は全チェックが通れば自動マージする |
 | 後からの baseline 変更 | セットアップを手でやり直す | `copier update` で生成先へ取り込める |
 
 ## 最短の始め方
@@ -52,7 +52,7 @@ GitHub の **Use this template** ボタンでも作れますが、その場合�
 - ラベルの baseline と `scripts/sync-labels`
 - リポジトリ設定の宣言と `scripts/apply-repo-settings`
 - default branch の ruleset の宣言と `scripts/apply-rulesets`
-- baseline CI、GitHub Actions の静的検証、Dependabot の設定
+- baseline CI、GitHub Actions の静的検証、Renovate の共有プリセット設定（`renovate.json`）
 - `scripts/ci-changes`（文書だけの PR では重い job を省略する。判定できない場合は省略しない）と `scripts/docs-toc`（目次の生成と検査）
 - 運用文書：仕様は `docs/operations/repo-baseline.md`、手作業が残る項目（Dependabot alerts、secrets など）は `docs/operations/manual-tasks.md`
 

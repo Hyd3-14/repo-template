@@ -24,7 +24,7 @@
 
 ## 責務
 
-- `repo-template`: README、軽量AGENTS、labels、CI、Dependabotなど共通baseの元になるファイル一式を置く場所。
+- `repo-template`: README、軽量AGENTS、labels、CI、依存更新など共通baseの元になるファイル一式を置く場所。
 - `dotfiles`: `app`、`tooling`、`security`、`dotfiles-public-safe`などproject type固有overlayの管理元と、repo-preflight、repo-bootstrap、branch検査、publish workflow、drift検査、Issue/PR作成CLI（`repo-issue` / `repo-pr` / `repo-pr-screenshots`）など運用仕様と実行ロジックの管理元。overlayをrepo-templateに置かないのは、`Use this template`で作ったrepositoryに使わないoverlayまでコピーされるため。
 
 ## 共通仕様
@@ -34,17 +34,17 @@
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`検証結果`、`補足・残リスク`の6見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。
 - 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。`dotfiles`のグローバルCLI（`repo-pr-screenshots`）がギャラリーを作り、`gh pr-artifact publish`で公開する（`gh extension install github/gh-pr-artifact`が必要。public previewのため利用権は利用者ごとに付与される）。`repo-pr-screenshots`は既定で変更前（`before`）と変更後（`after`）の両方の画像を必須検査し、新規画面など変更前が存在しない場合だけ`--new-ui`を明示指定して単一状態の公開を許可する。確認した画面幅もファイル名か`検証結果`に書く。スクリーンショットが撮れない環境では`検証結果`の未確認に理由を書き、撮れないこと自体はPRのブロッカーにしない。
-- Issue・PRの作成は`dotfiles`のグローバルCLI（`repo-issue` / `repo-pr`）を使い、書式検査CIは `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が `Hyd3-14/ci`（v1.4.0）の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。リポジトリ内にIssue/PRテンプレートが無い場合は `Hyd3-14/ci` の既定テンプレートへフォールバックする。公開OSSとして外部コントリビューターを受け入れる場合のみ、外部向けテンプレートを配置し `pr-writing-check.yml` に `only_actor: Hyd3-14` を設定する。bot PR・Issue（`dependabot[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。
+- Issue・PRの作成は`dotfiles`のグローバルCLI（`repo-issue` / `repo-pr`）を使い、書式検査CIは `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が `Hyd3-14/ci`（v1.4.0）の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。リポジトリ内にIssue/PRテンプレートが無い場合は `Hyd3-14/ci` の既定テンプレートへフォールバックする。公開OSSとして外部コントリビューターを受け入れる場合のみ、外部向けテンプレートを配置し `pr-writing-check.yml` に `only_actor: Hyd3-14` を設定する。bot PR・Issue（`renovate[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
 - 原則として`area:`は主対象を1つ付与する。横断Issueでは`area:`を複数付与してよい。`status:`は必要なIssueに最大1つ付与し、状態が解消したら外す。`review:`はPRに1つ付与する。
-- Dependabotは`github-actions`、`npm`、`docker`をweeklyで更新し、minor/patchをgroupingする。更新には7日間のcooldownを設け、majorは人間レビューとする。
-- Dependabotのminor/patch更新は、`Dependabot auto-merge eligibility`と、`Baseline static checks`、`GitHub Actions Static Checks`が成功し、非draftの同一repository PRである場合だけ自動マージ対象とする。PRのdraft状態は手動保留の手段として維持する。
+- 依存更新はRenovateが`renovate.json`で`Hyd3-14/ci`の共有プリセット（`github>Hyd3-14/ci`）を継承して行う。GitHub ActionsとDockerはminor/patch/digest、miseとnpmはminor/patchをweeklyでgroupingし、公開から7日間（`minimumReleaseAge`）待機する。PRには`area: dependency` labelを付け、majorは別PRで人間レビューとする。
+- 依存更新のminor/patch/digestは、`Baseline static checks`、`GitHub Actions Static Checks`を含む全status checkが成功した場合だけRenovateが自動マージする。PRのdraft状態は手動保留の手段として維持する。
 
 ## GitHub Actions baseline
 
-`.github/workflows/github-actions-static-checks.yml`、`pr-writing-check.yml`、`issue-writing-check.yml` は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。`github-actions-static-checks.yml` の実体は`jactionlint`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/jactionlint.yaml`で検査）、`zizmor`、`pinact`を検証し、`jactionlint`成功後、後2者を並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset と Dependabot auto-merge が完全一致で参照する必須 check 名と合わなくなるためです。`pr-writing-check.yml` と `issue-writing-check.yml` は required check に含まれないため、集約jobは置きません。
+`.github/workflows/github-actions-static-checks.yml`、`pr-writing-check.yml`、`issue-writing-check.yml` は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。`github-actions-static-checks.yml` の実体は`jactionlint`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/jactionlint.yaml`で検査）、`zizmor`、`pinact`を検証し、`jactionlint`成功後、後2者を並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset が完全一致で参照する必須 check 名と合わなくなるためです。`pr-writing-check.yml` と `issue-writing-check.yml` は required check に含まれないため、集約jobは置きません。
 
 全workflowでは、次の規約を共通baselineとします。
 
@@ -54,7 +54,7 @@
 - secretをworkflow/job-level `env`へ広げず、必要なstepの`with`またはstep-level `env`へ限定する。
 - GitHub contextの値をshellへ渡す場合はstep-level `env`を介し、shell内では環境変数をquoteする。静的なAction inputは`with`に置く。
 
-Dependabotのmetadata取得・label付与とrequired check後のauto-mergeには、repository tokenでのAPI操作が必要なため`pull_request_target`と`workflow_run`を使います。metadata取得は`pull_request_target`側で行い、minor/patchだけ`Dependabot auto-merge eligibility` checkを成功させます。`workflow_run`側は`branches` filterを使わず、解決したPRのbase branch、repository、author、draft状態、同checkの最新結果、required checksをAPIで再確認します。これらのworkflowはPR codeをcheckoutせず、`pull_request_target`の対象branchを`main`へ限定し、zizmorの`dangerous-triggers`に対する局所ignoreへ理由を記録しています。新しい特権処理をこの経路へ追加する場合は、別途セキュリティレビューが必要です。
+依存更新はRenovateが`renovate.json`と`Hyd3-14/ci`の共有プリセットに従って行います。baselineにはDependabot設定や自動マージ用のworkflowを置きません。共有プリセットを更新する場合は`Hyd3-14/ci`へ、repo固有の追加ルールが必要な場合は`renovate.json`へ書きます。
 
 ## Labels
 
@@ -125,7 +125,7 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 
 `scripts/ci-changes`は、PRの変更pathから重い検証jobを省略できるかを判定し、`run_heavy`を出力します。Baseline CIの`changes` jobが実行し、判定結果と理由をjob summaryに記録します。共通baseの`Baseline static checks`は軽いため、常に実行します。
 
-- 省略を許可するのは、検証結果に影響しないと確認したpathだけです（README等の文書、`docs/**/*.md`、Issue Form、PR template、`.github/labels.yml`）。
+- 省略を許可するのは、検証結果に影響しないと確認したpathだけです（README等の文書、`docs/**/*.md`、Issue Form、PR template、`.github/labels.yml`、`renovate.json`）。
 - 許可一覧にないpath、renameの元path、PR以外のevent、SHAの不足、差分取得の失敗では、必ず`run_heavy=true`にします。
 - 生成先repoでbuild、test、E2Eなどの重いjobを追加する場合は、`needs: changes`と`if: needs.changes.outputs.run_heavy == 'true'`を付けます。`if`で省略したjobはskippedとなり、required checkを満たします。
 - 生成先repoで文書から検証対象を生成する場合など、文書変更が検証結果に影響するなら、許可一覧から外してください。
@@ -142,9 +142,8 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 - `.gitignore`
 - `.github/repo-baseline.yml`
 - `.github/labels.yml`
+- `renovate.json`
 - `.github/workflows/ci.yml`
-- `.github/workflows/dependabot-triage.yml`
-- `.github/workflows/automerge-dependabot.yml`
 - `.github/workflows/github-actions-static-checks.yml`
 - `.github/workflows/pr-writing-check.yml`
 - `.github/workflows/issue-writing-check.yml`
@@ -194,7 +193,7 @@ dotfiles側の`repo-preflight --agent`とcross-repo drift検査は、生成先re
 Pull Requestsのマージ方法やauto-mergeの可否などのリポジトリ設定は、`.github/repo-baseline.yml`の`repository_settings`を宣言の基準にします。共通baselineは次の値です。
 
 - マージ方法はmerge commit、squash、rebaseのすべてを許可する
-- `allow_auto_merge`はtrueとする。Dependabotのminor/patch更新の自動マージは、この設定が前提になる
+- `allow_auto_merge`はtrueとする。依存更新を自動マージできるよう、この設定を有効にしておく
 - `allow_update_branch`はfalseとする
 - `delete_branch_on_merge`はtrueとし、マージしたPRのブランチを自動で消す
 - merge commitとsquashの既定メッセージは、タイトルをPRタイトル（`PR_TITLE`）、本文を空（`BLANK`）とする

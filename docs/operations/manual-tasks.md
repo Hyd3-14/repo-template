@@ -11,8 +11,8 @@ repository fileだけでは完了しないGitHub側の設定を記録します�
 - [ ] `Baseline static checks`、`GitHub Actions Static Checks`の実際のcheck名を確認する。
 - [ ] `scripts/apply-rulesets --repo OWNER/REPO --apply`でdefault branchのrulesetを適用する（宣言は`rulesets/default-branch.json`）。
 - [ ] `GitHub Actions Static Checks`が Hyd3-14/ci の reusable workflow 経由で`jactionlint`成功後に`zizmor`、`pinact`を実行し、caller 側の集約jobが3結果を集約していることを確認する。
-- [ ] Dependabotの`Dependabot auto-merge eligibility` checkが`pull_request_target`側でminor/patchだけ成功し、`workflow_run`側でその最新結果を再確認していることを確認する。
-- [ ] DependabotのGitHub Actions更新がfull SHAとversion annotationを維持したPRになることを確認する。
+- [ ] Renovateの`renovate.json`が`Hyd3-14/ci`の共有プリセット（`github>Hyd3-14/ci`）を継承し、依存更新PRが作成されることを確認する。
+- [ ] RenovateのGitHub Actions更新がfull SHAとversion annotationを維持したPRになることを確認する。
 
 ## Labels
 
@@ -42,11 +42,11 @@ scripts/sync-labels --repo OWNER/REPO --apply --rename 'OLD LABEL=NEW LABEL' --p
 ## 生成先repoでの確認
 
 - [ ] READMEとAGENTSを生成先repoの目的に合わせて更新する。
-- [ ] 不要なDependabot ecosystemを削除する。
+- [ ] Renovateの対象から外したいmanagerやpackage ruleがあれば`renovate.json`で無効にする。
 - [ ] repo固有のlint、test、build、release手順を追加する。
 - [ ] secrets、variables、environments、GitHub Appを必要な範囲だけ設定する。
 - [ ] `mise run validate`、または必要に応じてdotfilesの`repo-preflight --agent`を実行する。
-- [ ] Dependabotのminor/patch auto-mergeが2つのrequired check、非draft、同一repository PRの条件を満たす場合だけ有効になることを確認する。major updateとdraft PRは手動レビューへ残す。
+- [ ] Renovateのminor/patch/digest auto-mergeが全status check成功時だけ有効になり、major updateは手動レビューへ残ることを確認する。
 
 
 ## Optional security checks

@@ -116,6 +116,17 @@ Issue #41 で検討している次の3点は、上の判断基準を満たす限
 | `.github/README.md`、`.github/README.ja.md` | template専用 | 生成先へは配らない（copier の除外） |
 | `.github/jactionlint.yaml` | base | workflow の構文・型とポリシーの検査設定として生成先へ配る（#76 で actionlint と ghalint を jactionlint へ統合） |
 
+## 追補（2026-12-28）
+
+依存更新を Dependabot から Renovate の共有プリセット（`github>Hyd3-14/ci`）へ移行し、Dependabot の設定と自動化 workflow を削除した。
+
+| ファイル | 区分 | 理由 |
+| --- | --- | --- |
+| `renovate.json` | base | `Hyd3-14/ci` の共有プリセットを継承し、依存更新と自動マージを Renovate で行う |
+| `.github/dependabot.yml`、`.github/workflows/dependabot-triage.yml`、`.github/workflows/automerge-dependabot.yml` | 削除 | 更新と自動マージを Renovate の共有プリセットが扱うため、Dependabot の設定と `pull_request_target`／`workflow_run` の自動化は不要になった |
+
+これにより「後続の作業」の1（Dependabot自動化をoverlayへ移す）と4（`.github/dependabot.yml`を`app` overlayへ移す）は不要になった。
+
 ## 追補（2026-12-27）
 
 PR/Issue 作成・検査 CLI を `dotfiles` のグローバル配置へ一本化し、`Hyd3-14/ci` v1.4.0 が既定テンプレートフォールバックに対応したため、base から以下を撤去した。
