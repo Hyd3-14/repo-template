@@ -18,6 +18,6 @@ jobs:
   # ローカルの PR テンプレートが無い場合は Hyd3-14/ci の既定テンプレートへフォールバックする。
   # 公開 OSS 化時は外部向けテンプレートを追加し、with.only_actor: Hyd3-14 を設定する。
   check:
-    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@deaf3f7c4f2ea9d637cb7d7f36215bafeca903d3 # v1.6.0
+    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@1a3e7149239277c29a7de3f8f797db85bb8dbee2 # v1.7.0
     permissions:
       contents: read

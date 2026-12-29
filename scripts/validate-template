@@ -225,12 +225,16 @@ for dependabot_path in [
         fail(f"Dependabot設定が残っています: {dependabot_path}")
 
 static_checks = Path(".github/workflows/github-actions-static-checks.yml").read_text(encoding="utf-8")
-# Hyd3-14/ci の reusable workflow を呼ぶ形では、3 tool の job は ci 側（sha固定）にあるため本文検査をしない。
-# 集約 job は必須 check 名の完全一致のため caller 側に必要で、その有無だけを検査する。
-static_checks_shared = "uses: Hyd3-14/ci/.github/workflows/github-actions-static-checks.yml@" in static_checks
+# Hyd3-14/ci の composite action か reusable workflow を呼ぶ形では、3 tool の実体は ci 側（sha固定）にあるため本文検査をしない。
+# caller 側は、必須 check 名と完全一致する名前の job の有無だけを検査する。
+static_checks_shared = re.search(
+    r'^\s+uses:\s*Hyd3-14/ci/(?:actions/github-actions-static-checks|\.github/workflows/github-actions-static-checks\.yml)@',
+    static_checks,
+    flags=re.MULTILINE,
+)
 if static_checks_shared:
-    if not re.search(r'^\s+name:\s*GitHub Actions Static Checks\s*$', static_checks, flags=re.MULTILINE):
-        fail("GitHub Actions static checksに集約jobが必要です")
+    if not re.search(r'^ {4}name:\s*GitHub Actions Static Checks\s*$', static_checks, flags=re.MULTILINE):
+        fail("GitHub Actions static checksに必須check名「GitHub Actions Static Checks」のjobが必要です")
 else:
     for tool in ["arbitre", "zizmor", "pinact"]:
         if not re.search(rf'^\s+name:\s*{re.escape(tool)}\s*$', static_checks, flags=re.MULTILINE):

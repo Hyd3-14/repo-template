@@ -34,7 +34,7 @@
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`検証結果`、`補足・残リスク`の6見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。
 - 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。`dotfiles`のグローバルCLI（`repo-pr-screenshots`）がギャラリーを作り、`gh pr-artifact publish`で公開する（`gh extension install github/gh-pr-artifact`が必要。public previewのため利用権は利用者ごとに付与される）。`repo-pr-screenshots`は既定で変更前（`before`）と変更後（`after`）の両方の画像を必須検査し、新規画面など変更前が存在しない場合だけ`--new-ui`を明示指定して単一状態の公開を許可する。確認した画面幅もファイル名か`検証結果`に書く。スクリーンショットが撮れない環境では`検証結果`の未確認に理由を書き、撮れないこと自体はPRのブロッカーにしない。
-- Issue・PRの作成は`dotfiles`のグローバルCLI（`repo-issue` / `repo-pr`）を使い、書式検査CIは `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が `Hyd3-14/ci`（v1.6.0）の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。リポジトリ内にIssue/PRテンプレートが無い場合は `Hyd3-14/ci` の既定テンプレートへフォールバックする。公開OSSとして外部コントリビューターを受け入れる場合のみ、外部向けテンプレートを配置し `pr-writing-check.yml` に `only_actor: Hyd3-14` を設定する。bot PR・Issue（`renovate[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。
+- Issue・PRの作成は`dotfiles`のグローバルCLI（`repo-issue` / `repo-pr`）を使い、書式検査CIは `.github/workflows/pr-writing-check.yml` と `.github/workflows/issue-writing-check.yml` が `Hyd3-14/ci`（v1.7.0）の reusable workflow を呼ぶ薄い caller としてPR・Issueの作成・編集時に実行する（`rulesets/default-branch.json` の必須チェックに含まれないため集約jobは置かない）。Issueのlabel付与・解除では実行しない。リポジトリ内にIssue/PRテンプレートが無い場合は `Hyd3-14/ci` の既定テンプレートへフォールバックする。公開OSSとして外部コントリビューターを受け入れる場合のみ、外部向けテンプレートを配置し `pr-writing-check.yml` に `only_actor: Hyd3-14` を設定する。bot PR・Issue（`renovate[bot]`、`release-please[bot]`、`github-actions[bot]` など、loginが `[bot]` で終わるもの）とproduction宛PRはスキップする。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
@@ -44,7 +44,7 @@
 
 ## GitHub Actions baseline
 
-`.github/workflows/github-actions-static-checks.yml`、`pr-writing-check.yml`、`issue-writing-check.yml` は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。`github-actions-static-checks.yml` の実体は`arbitre`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/arbitre.yaml`で検査）、`zizmor`、`pinact`の3つを並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset が完全一致で参照する必須 check 名と合わなくなるためです。`pr-writing-check.yml` と `issue-writing-check.yml` は required check に含まれないため、集約jobは置きません。
+`pr-writing-check.yml`、`issue-writing-check.yml` は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。`github-actions-static-checks.yml` は、1つのjobから Hyd3-14/ci の composite action `actions/github-actions-static-checks` を直接呼びます。このactionは`arbitre`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/arbitre.yaml`で検査）、`zizmor`、`pinact`の3つを直列に実行します。GitHub Actionsはjobごとに1分未満を切り上げて課金するため、jobを分けません。job名はそのまま required check 名になるので、ruleset が完全一致で参照する「GitHub Actions Static Checks」から変えないでください。
 
 全workflowでは、次の規約を共通baselineとします。
 
