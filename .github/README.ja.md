@@ -13,7 +13,7 @@
 | Pull Request | テンプレートなし、書きぶりにばらつき | グローバル CLI（`repo-pr`）で作成し、`Hyd3-14/ci` の既定テンプレートフォールバックで検査する。`review:` ラベルを1つ付ける |
 | リポジトリ設定 | 画面で1つずつ設定し、付け忘れに気づけない | `.github/repo-baseline.yml` に宣言し、`scripts/apply-repo-settings` で適用する |
 | default branch | 誰かが思い出すまで無防備 | `rulesets/default-branch.json` に ruleset を宣言する（PR 必須、チェック必須、force push と削除の禁止）。`scripts/apply-rulesets` で適用する |
-| CI | リポジトリごとに組み立てる | baseline のチェックに加えて、GitHub Actions の静的検証（actionlint、zizmor、ghalint、pinact）が入る |
+| CI | リポジトリごとに組み立てる | baseline のチェックに加えて、GitHub Actions の静的検証（arbitre、zizmor、pinact）が入る |
 | 依存関係 | 手作業で更新する | Renovate が週次で更新し、公開後7日間の待機（`minimumReleaseAge`）を置く。minor・patch・digest は全チェックが通れば自動マージする |
 | 後からの baseline 変更 | セットアップを手でやり直す | `copier update` で生成先へ取り込める |
 
