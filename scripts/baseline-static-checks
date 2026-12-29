@@ -33,7 +33,7 @@ required_files=(
   "mise.lock"
   "renovate.json"
   ".github/repo-baseline.yml"
-  ".github/jactionlint.yaml"
+  ".github/arbitre.yaml"
   ".github/labels.yml"
   ".github/workflows/ci.yml"
   ".github/workflows/github-actions-static-checks.yml"

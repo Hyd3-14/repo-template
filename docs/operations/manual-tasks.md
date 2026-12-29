@@ -10,7 +10,7 @@ repository fileだけでは完了しないGitHub側の設定を記録します�
 - [ ] GitHub Actionsのdefault token permissionをread-onlyにする。
 - [ ] `Baseline static checks`、`GitHub Actions Static Checks`の実際のcheck名を確認する。
 - [ ] `scripts/apply-rulesets --repo OWNER/REPO --apply`でdefault branchのrulesetを適用する（宣言は`rulesets/default-branch.json`）。
-- [ ] `GitHub Actions Static Checks`が Hyd3-14/ci の reusable workflow 経由で`jactionlint`成功後に`zizmor`、`pinact`を実行し、caller 側の集約jobが3結果を集約していることを確認する。
+- [ ] `GitHub Actions Static Checks`が Hyd3-14/ci の reusable workflow 経由で`arbitre`、`zizmor`、`pinact`を並列に実行し、caller 側の集約jobが3結果を集約していることを確認する。
 - [ ] Renovateの`renovate.json`が`Hyd3-14/ci`の共有プリセット（`github>Hyd3-14/ci`）を継承し、依存更新PRが作成されることを確認する。
 - [ ] RenovateのGitHub Actions更新がfull SHAとversion annotationを維持したPRになることを確認する。
 

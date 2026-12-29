@@ -13,7 +13,7 @@
 | Pull requests | No template, uneven detail | Created with the global `repo-pr` CLI and checked via `Hyd3-14/ci` default template fallback; one `review:` label per PR |
 | Repository settings | Clicked through by hand, easy to miss one | Declared in `.github/repo-baseline.yml`, applied with `scripts/apply-repo-settings` |
 | Default branch | Unprotected until someone remembers | A ruleset declared in `rulesets/default-branch.json` (PR required, status checks required, no force push, no deletion), applied with `scripts/apply-rulesets` |
-| CI | Set up per repository | Baseline checks plus GitHub Actions static analysis (actionlint, zizmor, ghalint, pinact) |
+| CI | Set up per repository | Baseline checks plus GitHub Actions static analysis (arbitre, zizmor, pinact) |
 | Dependencies | Manual updates | Renovate weekly with a 7-day release-age wait; minor, patch, and digest updates auto-merge when all checks pass |
 | Later baseline changes | Re-do the setup by hand | `copier update` pulls baseline changes into generated repositories |
 
