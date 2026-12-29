@@ -84,6 +84,34 @@ class ValidateTemplateScanTest(unittest.TestCase):
         self.assertNotEqual(completed.returncode, 0)
         self.assertIn("Dependabot設定が残っています", completed.stdout)
 
+    def replace_in_static_checks(self, old: str, new: str) -> None:
+        relative = ".github/workflows/github-actions-static-checks.yml"
+        content = (self.root / relative).read_text(encoding="utf-8")
+        self.assertIn(old, content)
+        self.write(relative, content.replace(old, new))
+
+    def test_静的検査のjob名が必須check名と違えば失敗する(self) -> None:
+        self.replace_in_static_checks(
+            "    name: GitHub Actions Static Checks\n",
+            "    name: static-checks\n",
+        )
+
+        completed = self.validate()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("必須check名", completed.stdout)
+
+    def test_静的検査が共有actionを呼ばず3toolのjobも無ければ失敗する(self) -> None:
+        self.replace_in_static_checks(
+            "Hyd3-14/ci/actions/github-actions-static-checks@",
+            "Hyd3-14/ci/actions/other@",
+        )
+
+        completed = self.validate()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("arbitre jobが必要です", completed.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
