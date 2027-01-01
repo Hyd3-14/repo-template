@@ -18,10 +18,6 @@ expected_labels = {
     "area: devex",
     "area: ci",
     "area: deployment",
-    "status: needs-discussion",
-    "status: blocked",
-    "status: in-review",
-    "status: on-hold",
     "review: routine",
     "review: human",
     "review: decision",
@@ -175,6 +171,16 @@ for key, value in {
 }.items():
     if not re.search(rf'^\s+{re.escape(key)}:\s*{re.escape(value)}\s*$', marker, flags=re.MULTILINE):
         fail(f"Actions policyの{key}が標準と一致しません")
+for section in ("issue_policy", "pr_policy"):
+    if not re.search(rf'^{section}:\s*$', marker, flags=re.MULTILINE):
+        fail(f"repo-baseline.ymlに{section}が必要です")
+for key, value in {
+    "template_set": "auto",
+    "require_assignee": "true",
+    "inherit_milestone_from_issue": "true",
+}.items():
+    if not re.search(rf'^\s+{re.escape(key)}:\s*{re.escape(value)}\s*$', marker, flags=re.MULTILINE):
+        fail(f"issue_policy/pr_policyの{key}が標準と一致しません")
 if not Path("scripts/apply-repo-settings").is_file():
     fail("scripts/apply-repo-settingsが必要です")
 if not Path("scripts/apply-rulesets").is_file():

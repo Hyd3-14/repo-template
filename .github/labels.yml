@@ -22,22 +22,6 @@
   color: "0E8A16"
   description: "デプロイ、ホスティング、リリース"
 
-- name: "status: needs-discussion"
-  color: "D93F0B"
-  description: "オーナーやメンバーとの相談、意思決定が必要"
-
-- name: "status: blocked"
-  color: "D73A4A"
-  description: "外部要因、依存関係、権限等により進行不能"
-
-- name: "status: in-review"
-  color: "7057FF"
-  description: "対応PRがOpenでレビュー、CI、merge待ち"
-
-- name: "status: on-hold"
-  color: "BFDADC"
-  description: "blockerではないが意図的に延期または保留"
-
 - name: "review: routine"
   color: "C2E0C6"
   description: "通常のCI・レビュー手順で進められ、個別の人間判断を必須としない"

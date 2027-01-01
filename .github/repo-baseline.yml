@@ -22,3 +22,20 @@ repository_settings:
   merge_commit_message: BLANK
   squash_merge_commit_title: PR_TITLE
   squash_merge_commit_message: BLANK
+issue_policy:
+  template_set: auto
+  default_assignee: Hyd3-14
+  require_assignee: true
+  require_labels:
+    - prefix: "area:"
+      min: 1
+  require_milestone: false
+pr_policy:
+  template_set: auto
+  default_assignee: Hyd3-14
+  require_assignee: true
+  require_labels:
+    - prefix: "review:"
+      exact: 1
+  inherit_milestone_from_issue: true
+  require_milestone: false
