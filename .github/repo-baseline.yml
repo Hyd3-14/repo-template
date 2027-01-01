@@ -30,8 +30,6 @@ issue_policy:
     - prefix: "area:"
       min: 1
   require_milestone: false
-  blocked_label: "status: blocked"
-  require_blocked_by: true
 pr_policy:
   template_set: auto
   default_assignee: Hyd3-14

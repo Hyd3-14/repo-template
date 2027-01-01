@@ -59,10 +59,9 @@
 
 ## Labels
 
-`.github/labels.yml`を宣言の基準にします。共通baselineは次の18 labelsです。
+`.github/labels.yml`を宣言の基準にします。共通baselineは次の14 labelsです。
 
 - `area: app`、`area: database`、`area: dependency`、`area: devex`、`area: ci`、`area: deployment`
-- `status: needs-discussion`、`status: blocked`、`status: in-review`、`status: on-hold`
 - `review: routine`、`review: human`、`review: decision`、`review: formal-verification`
 - `agent: ready`、`agent: running`、`agent: blocked`、`agent: done`
 
@@ -72,7 +71,7 @@
 
 既存labelを移行する場合は、共通scriptへrepo固有の対応表を埋め込まず、対象repoの実行時に`--rename OLD=NEW`を明示します。GitHub APIの改称を使うため、既存Issue/PRへの付与を保ったまま移行できます。削除を伴う場合は、先にdry-runで差分と利用状況を確認してください。
 
-`status:`は例外状態の印としてだけ使います。通常の進捗（未着手、作業中、完了）はGitHub ProjectsのStatus（Todo、In Progress、Done）を基準とし、Projectの組み込み自動化で動かします。完了はGitHub IssueのOpen/Closedで判断し、`status: done`や`status: closed`は追加しません。
+`status:*` labelは廃止しました。依存関係はGitHubネイティブのIssue Dependencies（`--blocked-by` / Relationships）、レビュー待ちはLinked PRとGitHub Projects自動化、優先度や保留はIssue Fields（Priority）とMilestoneで管理します。完了はIssueのOpen/Closedで判断します。
 
 ### レビュー要求label
 
@@ -226,7 +225,7 @@ python3 scripts/check-baseline --repo OWNER/REPO
 Issue・PRの型、assignee、label、milestone、blocked依存の抜け漏れをCI枠を使わずに防ぐため、`.github/repo-baseline.yml` の `issue_policy` / `pr_policy` に作成時の検証ルールを宣言します。
 
 - `default_language`: `ja`（個人リポジトリ既定）または `en`（公開OSSリポジトリ）。`template_set: auto` のとき、ローカルCLI（`repo-issue` / `repo-pr`）はこの値に応じて日本語・英語の共通テンプレートを自動選択します（リポジトリ直下に `.github/ISSUE_TEMPLATE/` や `.github/pull_request_template.md` がある場合はローカル側を優先します）。
-- `issue_policy`: `default_assignee` / `require_assignee`、`require_labels`（既定は `area:` 1件以上）、`require_milestone`、`blocked_label`（`status: blocked`）と `require_blocked_by`（`status: blocked` 付与時に `--blocked-by` を必須化）を定義します。
+- `issue_policy`: `default_assignee` / `require_assignee`、`require_labels`（既定は `area:` 1件以上）、`require_milestone` を定義します。依存関係はラベルを使わず GitHub ネイティブの `--blocked-by` / `--blocking` で付与します。
 - `pr_policy`: `default_assignee` / `require_assignee`、`require_labels`（既定は `review:` ちょうど1件）、`inherit_milestone_from_issue`（`--closes` 指定Issueからmilestoneを自動継承）、`require_milestone` を定義します。
 - 個人Privateリポジトリでは `repo-issue` / `repo-pr` とローカル `gh` ガードで作成前に決定論的検証を完結させ、書式検査CIの実行枠消費を抑えます。外部コントリビューターを受け入れるPublic OSSリポジトリでは `default_language: en` に切り替え、必要に応じて無料枠の書式検査CIを併用します。
 
